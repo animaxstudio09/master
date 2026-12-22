@@ -1,0 +1,227 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>MODS PRO Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:#0f1220;color:#eef}
+main{max-width:720px;margin:auto;padding:14px}
+input,textarea,button{font:inherit;padding:11px;border-radius:10px;border:1px solid #333a5c;background:#181c30;color:#eef;width:100%;margin:4px 0}
+button{background:#5b6cff;border:0;cursor:pointer}button.red{background:#c0394b}button.alt{background:#2a3050}
+nav{display:flex;gap:6px;overflow-x:auto}nav button{width:auto;white-space:nowrap}
+.card{background:#181c30;border-radius:14px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid .card{margin:0}b.n{display:block;font-size:24px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<form id="login" class="card"><h2>MODS PRO অ্যাডমিন</h2>
+<input id="email" type="email" placeholder="ইমেইল" required><input id="pass" type="password" placeholder="পাসওয়ার্ড" required>
+<button>লগইন</button><button type="button" class="alt" id="reset">পাসওয়ার্ড ভুলে গেছি</button></form>
+<section id="app" hidden><nav id="nav"></nav><div id="view"></div></section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+// Firebase console → Project settings → Your apps → Web app → config
+window.API_URL = "https://PASTE_WORKER_NAME.workers.dev"; // no / at the end
+window.FIREBASE_CONFIG = {
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
+  projectId: "PASTE_PROJECT_ID",
+  appId: "PASTE_APP_ID"
+};
+</script>
+<script>
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth = firebase.auth();
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const call = async (name, data) => {
+  const r = await fetch(API_URL + '/admin/' + name, { method: 'POST', body: JSON.stringify(data || {}),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() } });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+};
+const date = t => new Date(t).toLocaleString('bn-BD');
+let D, tab = 'dash', q = '';
+
+$('#login').onsubmit = e => { e.preventDefault();
+  auth.signInWithEmailAndPassword($('#email').value, $('#pass').value).catch(x => alert(x.message)); };
+$('#reset').onclick = () => auth.sendPasswordResetEmail($('#email').value)
+  .then(() => alert('ইমেইল চেক করুন')).catch(x => alert(x.message));
+auth.onAuthStateChanged(async u => {
+  $('#login').hidden = !!u; $('#app').hidden = !u;
+  if (u) await load(); else $('#view').innerHTML = '';
+});
+
+async function load() {
+  try { D = await call('getOverview'); render(); }
+  catch (x) { alert(x.message); auth.signOut(); }
+}
+async function run(name, data, ask) {
+  if (ask && !confirm(ask)) return;
+  try { const r = await call(name, data); await load(); return r || true; }
+  catch (x) { alert(x.message); }
+}
+
+const tabs = { dash: 'ড্যাশবোর্ড', clients: 'ক্লায়েন্ট', pay: 'পেমেন্ট', tg: 'টেলিগ্রাম', logs: 'লগ' };
+function render() {
+  $('#nav').innerHTML = Object.entries(tabs).map(([k, v]) =>
+    `<button class="${k === tab ? '' : 'alt'}" data-tab="${k}">${v}</button>`).join('') +
+    '<button class="alt" data-act="refresh">রিফ্রেশ</button><button class="red" data-act="out">লগআউট</button>';
+  $('#view').innerHTML = views[tab]();
+}
+
+const count = (list, s) => list.filter(x => x.status === s).length;
+const views = {
+  dash: () => '<div class="grid" style="margin-top:10px">' + [
+    ['মোট ক্লায়েন্ট', D.clients.length], ['ট্রায়াল চালু', count(D.clients, 'TRIAL_ACTIVE')],
+    ['ট্রায়াল শেষ', count(D.clients, 'TRIAL_EXPIRED')], ['সাসপেন্ডেড', count(D.clients, 'SUSPENDED')],
+    ['লাইফটাইম', count(D.clients, 'PAID_LIFETIME')], ['পেন্ডিং পেমেন্ট', count(D.payments, 'PENDING')],
+    ['অ্যাপ্রুভড', count(D.payments, 'APPROVED')], ['রিজেক্টেড', count(D.payments, 'REJECTED')],
+    ['মোট টাকা', D.payments.filter(p => p.status === 'APPROVED').reduce((a, p) => a + p.amount, 0)]
+  ].map(([k, v]) => `<div class="card">${k}<b class="n">${v}</b></div>`).join('') + '</div>',
+
+  clients: () => `<form class="card" id="add"><input name="name" placeholder="ক্লায়েন্টের নাম" required>
+    <input name="appName" placeholder="অ্যাপের নাম" required><input name="contact" placeholder="যোগাযোগ">
+    <button>নতুন ক্লায়েন্ট (৭ দিন ট্রায়াল)</button></form>
+    <input id="search" placeholder="খুঁজুন, তারপর Enter" value="${esc(q)}">` +
+    D.clients.filter(c => (q || !c.archived) && (c.name + c.appName + c.id).toLowerCase().includes(q.toLowerCase())).map(c => {
+      const cfg = c.paymentConfig || {}, m = cfg.methods || [];
+      const get = n => m.find(x => x.name === n) || {};
+      return `<div class="card"><b>${esc(c.name)}</b> — ${esc(c.appName)}<br>${esc(c.contact)}<br>
+      ${c.status} · ট্রায়াল শেষ: ${date(c.trialEndsAt)}<br>${c.id}
+      <button class="alt" data-act="copy" data-id="${c.id}">অ্যাপে বসানোর কোড কপি</button>
+      <button class="${c.status === 'SUSPENDED' ? '' : 'red'}" data-act="sus" data-id="${c.id}"
+       data-on="${c.status === 'SUSPENDED' ? '' : '1'}">${c.status === 'SUSPENDED' ? 'Restore' : 'Suspend'}</button>
+      ${['edit', 'extend', 'archive', 'history'].map((a, i) => `<button class="alt" data-x="${a}" data-id="${c.id}">${['এডিট', 'ট্রায়াল বাড়ান', c.archived ? 'আর্কাইভ থেকে আনুন' : 'আর্কাইভ', 'হিস্ট্রি'][i]}</button>`).join('')}</div>`;
+    }).join(''),
+
+  pay: () => D.payments.map(p => `<div class="card"><b>${p.status}</b> · ${esc(p.appName)}<br>
+    ${esc(p.method)} · BDT ${p.amount}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>
+    ${esc(p.note)}<br>${date(p.submittedAt)}${p.reason ? '<br>কারণ: ' + esc(p.reason) : ''}
+    ${['PENDING', 'PROCESSING'].includes(p.status) ? `<button data-act="ok" data-id="${p.id}">Approve</button>
+    <button class="red" data-act="no" data-id="${p.id}">Reject</button>` : ''}</div>`).join('') ||
+    '<div class="card">কোনো পেমেন্ট নেই</div>',
+
+  tg: () => `<form class="card" id="tg"><p>বর্তমান টোকেন: ${esc(D.telegram?.masked || 'নেই')}<br>
+    শেষ ফলাফল: ${esc(D.telegramStatus?.result || '—')}</p>
+    <input name="token" type="password" autocomplete="off" placeholder="নতুন Bot Token (না বদলালে খালি)">
+    <input name="chatId" placeholder="Chat ID" value="${esc(D.telegram?.chatId)}">
+    <label><input type="checkbox" name="enabled" style="width:auto" ${D.telegram?.enabled === false ? '' : 'checked'}> নোটিফিকেশন চালু</label>
+    <button>সেভ</button><button type="button" class="alt" data-act="test">টেস্ট মেসেজ</button>
+    <button type="button" class="red" data-act="off">Bot ডিসকানেক্ট</button></form>`,
+
+  logs: () => D.logs.map(l => `<div class="card">${l.event}<br>${esc(l.clientId)} ${esc(l.refId)}<br>${date(l.at)}</div>`).join('')
+};
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const { tab: t, act, id, on } = b.dataset;
+  if (t) { tab = t; render(); }
+  if (act === 'refresh') load();
+  if (act === 'out') auth.signOut();
+  if (act === 'sus') run('setSuspended', { clientId: id, suspended: !!on }, 'নিশ্চিত?');
+  if (act === 'ok') run('decidePayment', { paymentId: id, approve: true }, 'টাকা সত্যিই পেয়েছেন?');
+  if (act === 'no') { const reason = prompt('বাতিলের কারণ'); if (reason) run('decidePayment', { paymentId: id, approve: false, reason }); }
+  if (act === 'off') run('saveTelegram', { disconnect: true }, 'ডিসকানেক্ট করবেন?');
+  if (act === 'test') { const r = await run('testTelegram'); if (r) alert(r.result); }
+  if (act === 'copy') {
+    const code = `<script src="${new URL('license-client.js', location.href)}" data-client="${id}" data-api="${API_URL}"><\/script>`;
+    navigator.clipboard.writeText(code).then(() => alert('কপি হয়েছে'), () => prompt('কপি করুন', code));
+  }
+});
+document.addEventListener('change', e => { if (e.target.id === 'search') { q = e.target.value; render(); } });
+document.addEventListener('submit', e => {
+  const f = e.target; if (f.id === 'login') return;
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(f));
+  if (f.id === 'add') run('createClient', v);
+  if (f.id === 'tg') run('saveTelegram', { ...v, enabled: !!v.enabled });
+  if (f.className === 'cfg') {
+    const methods = [['bKash', v.bkash], ['Nagad', v.nagad], ['Bangla QR', '', v.qr]]
+      .filter(([, n, qr]) => n || qr)
+      .map(([name, number, qrUrl]) => ({ name, number, qrUrl, instructions: v.info }));
+    run('setPaymentConfig', { clientId: f.dataset.id, amount: v.amount, methods }).then(r => r && alert('সেভ হয়েছে'));
+  }
+});
+</script>
+<script>
+let target = 'global', wide = false;
+Object.assign(tabs, { pd: 'পেমেন্ট ও ডিজাইন', admin: 'অ্যাডমিন' });
+const src = id => id === 'global' ? D.global : D.clients.find(c => c.id === id) || {};
+const options = sel => [['global', 'গ্লোবাল (সবার ডিফল্ট)'], ...D.clients.map(c => [c.id, c.name + ' — ' + c.appName])]
+  .map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+const row = (m = {}) => `<div class="card m">${[['name', 'মেথডের নাম'], ['number', 'নম্বর'], ['qrUrl', 'QR ছবির https লিংক'], ['instructions', 'নির্দেশনা']]
+  .map(([k, p]) => `<input data-k="${k}" placeholder="${p}" value="${esc(m[k])}">`).join('')}
+  <label><input type="checkbox" data-k="enabled" style="width:auto" ${m.enabled === false ? '' : 'checked'}> চালু</label>
+  <button type="button" class="red" data-x="del">মুছুন</button></div>`;
+const texts = { title: 'পেজের শিরোনাম', subtitle: 'সাবটাইটেল', buttonText: 'বাটনের লেখা', logo: 'লোগো https লিংক',
+  banner: 'ব্যানার https লিংক', support: 'সাপোর্ট তথ্য', footer: 'ফুটার' };
+const base = { bg: '#0f1220', bg2: '#1d2340', text: '#ffffff', button: '#5b6cff', fontSize: 16, radius: 8, font: 'system-ui' };
+
+views.pd = () => {
+  const s = src(target), p = s.paymentConfig || {}, d = { ...base, ...s.design };
+  setTimeout(preview);
+  return `<div class="card">কার জন্য:<select id="target" style="width:100%;padding:10px">${options(target)}</select></div>
+  <div class="card"><h3>পেমেন্ট</h3><input id="amount" type="number" placeholder="টাকার পরিমাণ" value="${esc(p.amount)}">
+  <div id="rows">${(p.methods || [{ name: 'bKash' }, { name: 'Nagad' }, { name: 'Bangla QR' }]).map(row).join('')}</div>
+  <button class="alt" data-x="addrow">নতুন মেথড</button><button data-x="savepay">পেমেন্ট সেভ</button>
+  <button class="red" data-x="resetpay">রিসেট</button></div>
+  <form class="card" id="design" onsubmit="return false"><h3>ডিজাইন</h3>
+  অন্য জায়গার ডিজাইন কপি:<select id="copyfrom" style="width:100%"><option value="">—</option>${options()}</select>
+  ${Object.entries(texts).map(([k, t]) => `<input name="${k}" placeholder="${t}" value="${esc(d[k])}">`).join('')}
+  ${['bg', 'bg2', 'text', 'button'].map((k, i) => `<label>${['ব্যাকগ্রাউন্ড', 'গ্রেডিয়েন্ট', 'লেখা', 'বাটন'][i]}<input type="color" name="${k}" value="${esc(d[k])}"></label>`).join('')}
+  <label>ফন্ট সাইজ<input type="number" name="fontSize" value="${d.fontSize}"></label>
+  <label>কোণার গোলভাব<input type="number" name="radius" value="${d.radius}"></label>
+  <select name="font">${['system-ui', 'serif', 'monospace'].map(f => `<option ${f === d.font ? 'selected' : ''}>${f}</option>`).join('')}</select>
+  <button type="button" class="alt" data-x="size">মোবাইল / ডেস্কটপ প্রিভিউ</button><div id="pv"></div>
+  <button type="button" data-x="savedesign">ডিজাইন পাবলিশ</button><button type="button" class="red" data-x="resetdesign">রিসেট</button></form>`;
+};
+views.admin = () => `<div class="card"><input id="ae" placeholder="দ্বিতীয় অ্যাডমিনের User UID">
+  <button data-x="addadmin">অ্যাডমিন যোগ</button><button class="red" data-x="deladmin">অ্যাডমিন বাতিল</button></div>`;
+
+function preview() {
+  const f = $('#design'); if (!f) return;
+  const d = Object.fromEntries(new FormData(f));
+  const img = u => /^https:\/\//.test(u) ? `<img src="${esc(u)}" style="max-width:100%;max-height:100px">` : '';
+  $('#pv').innerHTML = `<div style="margin:auto;max-width:${wide ? '100%' : '320px'};text-align:center;padding:16px;background:linear-gradient(${d.bg},${d.bg2});color:${d.text};font-family:${d.font};font-size:${+d.fontSize}px">
+    ${img(d.banner)}${img(d.logo)}<h2>LICENSE EXPIRED</h2><h3>${esc(d.title)}</h3><p>${esc(d.subtitle)}</p>
+    <button type="button" style="background:${d.button};border-radius:${+d.radius}px">${esc(d.buttonText || 'Submit payment')}</button>
+    <p>${esc(d.support)}</p><p>${esc(d.footer)}</p></div>`;
+}
+document.addEventListener('input', e => { if (e.target.closest('#design')) preview(); });
+document.addEventListener('change', e => {
+  if (e.target.id === 'target') { target = e.target.value; render(); }
+  if (e.target.id === 'copyfrom' && e.target.value) {
+    const d = { ...base, ...src(e.target.value).design };
+    for (const el of $('#design').elements) if (el.name) el.value = d[el.name] ?? '';
+    preview();
+  }
+});
+
+const save = (kind, value, reset) => run('saveSettings', { target, kind, value, reset },
+  reset ? 'মুছে ডিফল্টে ফিরবেন?' : '').then(r => r && alert('সেভ হয়েছে'));
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-x]'); if (!b) return;
+  const { x, id } = b.dataset, c = D.clients.find(k => k.id === id), upd = v => run('updateClient', { clientId: id, ...v });
+  if (x === 'edit') {
+    const name = prompt('নাম', c.name), appName = name && prompt('অ্যাপের নাম', c.appName);
+    const contact = appName && prompt('যোগাযোগ', c.contact);
+    if (appName && contact !== null) upd({ action: 'edit', name, appName, contact });
+  }
+  if (x === 'extend') { const days = prompt('কত দিন বাড়াবেন?'); if (days) upd({ action: 'extend', days }); }
+  if (x === 'archive') upd({ action: 'archive', archived: !c.archived });
+  if (x === 'history') alert([...D.payments.filter(p => p.clientId === id).map(p => `${date(p.submittedAt)}: ${p.status} BDT ${p.amount}`),
+    ...D.logs.filter(l => l.clientId === id).map(l => `${date(l.at)}: ${l.event}`)].join('\n') || 'কিছু নেই');
+  if (x === 'addrow') $('#rows').insertAdjacentHTML('beforeend', row());
+  if (x === 'del') b.parentElement.remove();
+  if (x === 'savepay') save('payment', { amount: $('#amount').value, methods: [...document.querySelectorAll('.m')].map(m =>
+    Object.fromEntries([...m.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.type === 'checkbox' ? i.checked : i.value]))) });
+  if (x === 'savedesign') save('design', Object.fromEntries(new FormData($('#design'))));
+  if (x === 'resetpay') save('payment', null, true);
+  if (x === 'resetdesign') save('design', null, true);
+  if (x === 'size') { wide = !wide; preview(); }
+  if (x === 'addadmin' || x === 'deladmin') run('setAdmin', { uid: $('#ae').value, admin: x === 'addadmin' }, 'নিশ্চিত?');
+});
+</script>
+
+</body></html>
