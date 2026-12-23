@@ -1,26 +1,76 @@
-<!doctype html><html lang="bn"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>MODS PRO Admin</title>
+<meta name="theme-color" content="#07080f">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:#0f1220;color:#eef}
-main{max-width:720px;margin:auto;padding:14px}
-input,textarea,button{font:inherit;padding:11px;border-radius:10px;border:1px solid #333a5c;background:#181c30;color:#eef;width:100%;margin:4px 0}
-button{background:#5b6cff;border:0;cursor:pointer}button.red{background:#c0394b}button.alt{background:#2a3050}
-nav{display:flex;gap:6px;overflow-x:auto}nav button{width:auto;white-space:nowrap}
-.card{background:#181c30;border-radius:14px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid .card{margin:0}b.n{display:block;font-size:24px}
-[hidden]{display:none!important}
+:root{--g:linear-gradient(120deg,#7c5cff,#2fd6ff);--line:#ffffff17}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;font:15px 'Plus Jakarta Sans',system-ui,sans-serif;background:#07080f;color:#eef0ff}
+body:before{content:"";position:fixed;inset:-30%;z-index:-1;background:radial-gradient(circle at 30% 30%,#7c5cff38,transparent 35%),radial-gradient(circle at 70% 65%,#2fd6ff24,transparent 35%);animation:drift 14s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(8%,-6%) rotate(12deg)}}
+@keyframes up{from{opacity:0;transform:translateY(16px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{background-position:0 0}to{background-position:200% 0}}
+main{max-width:760px;margin:auto;padding:18px 16px 110px}
+h2{margin:6px 0;font-weight:800}h3{margin:2px 0 10px}
+input,textarea,select,button{font:inherit;width:100%;padding:13px 14px;margin:5px 0;border-radius:14px;border:1px solid var(--line);background:#0d0f1c;color:#eef0ff;outline:0;transition:.2s}
+input:focus,textarea:focus,select:focus{border-color:#7c5cff;box-shadow:0 0 0 4px #7c5cff33}
+input[type=color]{height:48px;padding:5px}
+button{background:var(--g);border:0;font-weight:600;cursor:pointer;box-shadow:0 8px 22px #7c5cff38}
+button:active{transform:scale(.96)}
+button.alt{background:#ffffff0f;box-shadow:none;border:1px solid var(--line)}
+button.red{background:linear-gradient(120deg,#ff4d6d,#ff8a4d);box-shadow:0 8px 22px #ff4d6d33}
+.card{background:linear-gradient(160deg,#ffffff12,#ffffff07);border:1px solid var(--line);backdrop-filter:blur(16px);border-radius:22px;padding:18px;margin:12px 0;overflow-wrap:anywhere;line-height:1.7;animation:up .45s both}
+.card:nth-child(2){animation-delay:.05s}.card:nth-child(3){animation-delay:.1s}.card:nth-child(n+4){animation-delay:.15s}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{margin:0;color:#a8adc9}
+.grid .card:last-child{grid-column:1/-1;background:var(--g);color:#fff}
+b.n{display:block;font-size:32px;font-weight:800;color:#fff}
+#login{max-width:390px;margin:9vh auto;text-align:center;padding:30px 24px}
+.sub{margin:0 0 18px;color:#a8adc9}
+.logo{width:72px;height:72px;margin:0 auto 10px;border-radius:24px;background:var(--g);display:grid;place-items:center;font-size:34px;font-weight:800;box-shadow:0 14px 40px #7c5cff66}
+#splash{position:fixed;inset:0;z-index:30;background:#07080f;display:grid;place-content:center;transition:opacity .5s}
+#splash .logo{animation:spin 1.6s cubic-bezier(.7,0,.3,1) infinite}
+#splash.done{opacity:0;pointer-events:none}
+#bar{position:fixed;top:0;left:0;right:0;height:3px;z-index:40;background:var(--g);background-size:200%;animation:slide 1s linear infinite;opacity:0}
+#bar.on{opacity:1}
+#nav{position:fixed;left:10px;right:10px;bottom:10px;z-index:10;display:flex;gap:6px;overflow-x:auto;max-width:740px;margin:auto;padding:8px;border-radius:24px;background:#111325ee;border:1px solid var(--line);backdrop-filter:blur(18px)}
+#nav button{width:auto;min-width:74px;margin:0;font-size:12px;white-space:nowrap;box-shadow:none}
+#nav button:before{display:block;font-size:19px}
+[data-tab=dash]:before{content:"\2302"}[data-tab=clients]:before{content:"\265F"}[data-tab=pay]:before{content:"\0024"}[data-tab=tg]:before{content:"\2708"}[data-tab=logs]:before{content:"\2630"}[data-tab=pd]:before{content:"\270E"}[data-tab=admin]:before{content:"\2605"}[data-act=refresh]:before{content:"\21BB"}[data-act=out]:before{content:"\23FB"}
+.badge{display:inline-block;padding:2px 11px;border-radius:99px;font-size:12px;font-weight:800;background:#ffffff1c}
+.PAID_LIFETIME,.APPROVED{background:#1fd18a2e;color:#4dffb4}.TRIAL_ACTIVE{background:#2fd6ff2e;color:#7ee6ff}
+.PENDING,.PROCESSING,.TRIAL_EXPIRED{background:#ffc14d2e;color:#ffd27a}.SUSPENDED,.REJECTED{background:#ff4d6d2e;color:#ff8ca2}
+#toast{position:fixed;left:16px;right:16px;bottom:110px;z-index:50;max-width:500px;max-height:55vh;overflow:auto;margin:auto;padding:15px 18px;border-radius:16px;background:#1b1e36;border:1px solid #7c5cff;white-space:pre-line;animation:up .3s;box-shadow:0 20px 50px #000a}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+
+.hero{display:flex;gap:14px;align-items:center;margin:4px 0 16px;animation:up .4s both}
+.hero i{font-style:normal;font-size:26px;width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 10px 28px var(--a);flex:none}
+.hero h2{margin:0;font-size:22px}.hero small{color:#a8adc9}
+#app{--a:#7c5cff;--b:#2fd6ff}
+#app[data-page=clients]{--a:#00b894;--b:#55efc4}#app[data-page=pay]{--a:#f0932b;--b:#ffd166}
+#app[data-page=tg]{--a:#0984e3;--b:#48dbfb}#app[data-page=logs]{--a:#636e9b;--b:#a29bfe}
+#app[data-page=pd]{--a:#e84393;--b:#fd9a9a}#app[data-page=admin]{--a:#d63031;--b:#ff9f43}
+#view button:not(.alt):not(.red){background:linear-gradient(120deg,var(--a),var(--b));text-shadow:0 1px 3px #0007}
+#view .card{border-top:2px solid var(--a)}
+#nav button:not(.alt){background:linear-gradient(135deg,var(--a),var(--b));transform:translateY(-3px)}
+#app[data-page=dash] .grid .card{position:relative;overflow:hidden;--c:#7c5cff;border-top-color:var(--c);box-shadow:inset 0 -40px 50px -45px var(--c)}
+#app[data-page=dash] .grid .card:nth-child(2){--c:#2fd6ff}#app[data-page=dash] .grid .card:nth-child(3){--c:#ffc14d}
+#app[data-page=dash] .grid .card:nth-child(4){--c:#ff4d6d}#app[data-page=dash] .grid .card:nth-child(5){--c:#1fd18a}
+#app[data-page=dash] .grid .card:nth-child(6){--c:#f0932b}#app[data-page=dash] .grid .card:nth-child(7){--c:#55efc4}
+#app[data-page=dash] .grid .card:nth-child(8){--c:#fd79a8}
 </style></head><body><main>
-<form id="login" class="card"><h2>MODS PRO অ্যাডমিন</h2>
-<input id="email" type="email" placeholder="ইমেইল" required><input id="pass" type="password" placeholder="পাসওয়ার্ড" required>
-<button>লগইন</button><button type="button" class="alt" id="reset">পাসওয়ার্ড ভুলে গেছি</button></form>
+<div id="splash"><div class="logo">M</div></div><div id="bar"></div>
+<form id="login" class="card" hidden><div class="logo">M</div><h2>MODS PRO</h2><p class="sub">License control center</p>
+<input id="email" type="email" placeholder="Email address" required><input id="pass" type="password" placeholder="Password" required>
+<button>Sign in</button><button type="button" class="alt" id="reset">Forgot password?</button></form>
 <section id="app" hidden><nav id="nav"></nav><div id="view"></div></section>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
 // Firebase console → Project settings → Your apps → Web app → config
-window.API_URL="https://frosty-lab-a47b.freefire368401.workers.dev/"; // no / at the end
+window.API_URL = "https://frosty-lab-a47b.freefire368401.workers.dev"; // no / at the end
 window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyCbPOAV2mWA7fzSmHzc2ixN04tkp1WuIrw",
   authDomain: "mod098.firebaseapp.com",
@@ -43,13 +93,13 @@ const call = async (name, data) => {
   if (!r.ok) throw new Error(j.error);
   return j;
 };
-const date = t => new Date(t).toLocaleString('bn-BD');
+const date = t => new Date(t).toLocaleString('en-GB');
 let D, tab = 'dash', q = '';
 
 $('#login').onsubmit = e => { e.preventDefault();
   auth.signInWithEmailAndPassword($('#email').value, $('#pass').value).catch(x => alert(x.message)); };
 $('#reset').onclick = () => auth.sendPasswordResetEmail($('#email').value)
-  .then(() => alert('ইমেইল চেক করুন')).catch(x => alert(x.message));
+  .then(() => alert('Check your email')).catch(x => alert(x.message));
 auth.onAuthStateChanged(async u => {
   $('#login').hidden = !!u; $('#app').hidden = !u;
   if (u) await load(); else $('#view').innerHTML = '';
@@ -65,53 +115,53 @@ async function run(name, data, ask) {
   catch (x) { alert(x.message); }
 }
 
-const tabs = { dash: 'ড্যাশবোর্ড', clients: 'ক্লায়েন্ট', pay: 'পেমেন্ট', tg: 'টেলিগ্রাম', logs: 'লগ' };
+const tabs = { dash: 'Home', clients: 'Clients', pay: 'Payments', tg: 'Telegram', logs: 'Logs' };
 function render() {
   $('#nav').innerHTML = Object.entries(tabs).map(([k, v]) =>
     `<button class="${k === tab ? '' : 'alt'}" data-tab="${k}">${v}</button>`).join('') +
-    '<button class="alt" data-act="refresh">রিফ্রেশ</button><button class="red" data-act="out">লগআউট</button>';
+    '<button class="alt" data-act="refresh">Refresh</button><button class="red" data-act="out">Logout</button>';
   $('#view').innerHTML = views[tab]();
 }
 
 const count = (list, s) => list.filter(x => x.status === s).length;
 const views = {
   dash: () => '<div class="grid" style="margin-top:10px">' + [
-    ['মোট ক্লায়েন্ট', D.clients.length], ['ট্রায়াল চালু', count(D.clients, 'TRIAL_ACTIVE')],
-    ['ট্রায়াল শেষ', count(D.clients, 'TRIAL_EXPIRED')], ['সাসপেন্ডেড', count(D.clients, 'SUSPENDED')],
-    ['লাইফটাইম', count(D.clients, 'PAID_LIFETIME')], ['পেন্ডিং পেমেন্ট', count(D.payments, 'PENDING')],
-    ['অ্যাপ্রুভড', count(D.payments, 'APPROVED')], ['রিজেক্টেড', count(D.payments, 'REJECTED')],
-    ['মোট টাকা', D.payments.filter(p => p.status === 'APPROVED').reduce((a, p) => a + p.amount, 0)]
+    ['Total clients', D.clients.length], ['Active trials', count(D.clients, 'TRIAL_ACTIVE')],
+    ['Expired trials', count(D.clients, 'TRIAL_EXPIRED')], ['Suspended', count(D.clients, 'SUSPENDED')],
+    ['Lifetime', count(D.clients, 'PAID_LIFETIME')], ['Pending payments', count(D.payments, 'PENDING')],
+    ['Approved', count(D.payments, 'APPROVED')], ['Rejected', count(D.payments, 'REJECTED')],
+    ['Revenue (BDT)', D.payments.filter(p => p.status === 'APPROVED').reduce((a, p) => a + p.amount, 0)]
   ].map(([k, v]) => `<div class="card">${k}<b class="n">${v}</b></div>`).join('') + '</div>',
 
-  clients: () => `<form class="card" id="add"><input name="name" placeholder="ক্লায়েন্টের নাম" required>
-    <input name="appName" placeholder="অ্যাপের নাম" required><input name="contact" placeholder="যোগাযোগ">
-    <button>নতুন ক্লায়েন্ট (৭ দিন ট্রায়াল)</button></form>
-    <input id="search" placeholder="খুঁজুন, তারপর Enter" value="${esc(q)}">` +
+  clients: () => `<form class="card" id="add"><input name="name" placeholder="Client name" required>
+    <input name="appName" placeholder="App name" required><input name="contact" placeholder="Contact">
+    <button>+ Add client (7-day trial)</button></form>
+    <input id="search" placeholder="Search, then press Enter" value="${esc(q)}">` +
     D.clients.filter(c => (q || !c.archived) && (c.name + c.appName + c.id).toLowerCase().includes(q.toLowerCase())).map(c => {
       const cfg = c.paymentConfig || {}, m = cfg.methods || [];
       const get = n => m.find(x => x.name === n) || {};
       return `<div class="card"><b>${esc(c.name)}</b> — ${esc(c.appName)}<br>${esc(c.contact)}<br>
-      ${c.status} · ট্রায়াল শেষ: ${date(c.trialEndsAt)}<br>${c.id}
-      <button class="alt" data-act="copy" data-id="${c.id}">অ্যাপে বসানোর কোড কপি</button>
+      <span class="badge ${c.status}">${c.status.replace("_", " ")}</span> Trial ends: ${date(c.trialEndsAt)}<br>${c.id}
+      <button class="alt" data-act="copy" data-id="${c.id}">Copy integration code</button>
       <button class="${c.status === 'SUSPENDED' ? '' : 'red'}" data-act="sus" data-id="${c.id}"
        data-on="${c.status === 'SUSPENDED' ? '' : '1'}">${c.status === 'SUSPENDED' ? 'Restore' : 'Suspend'}</button>
-      ${['edit', 'extend', 'archive', 'history'].map((a, i) => `<button class="alt" data-x="${a}" data-id="${c.id}">${['এডিট', 'ট্রায়াল বাড়ান', c.archived ? 'আর্কাইভ থেকে আনুন' : 'আর্কাইভ', 'হিস্ট্রি'][i]}</button>`).join('')}</div>`;
+      ${['edit', 'extend', 'archive', 'history'].map((a, i) => `<button class="alt" data-x="${a}" data-id="${c.id}">${['Edit', 'Extend trial', c.archived ? 'Unarchive' : 'Archive', 'History'][i]}</button>`).join('')}</div>`;
     }).join(''),
 
-  pay: () => D.payments.map(p => `<div class="card"><b>${p.status}</b> · ${esc(p.appName)}<br>
+  pay: () => D.payments.map(p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>
     ${esc(p.method)} · BDT ${p.amount}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>
-    ${esc(p.note)}<br>${date(p.submittedAt)}${p.reason ? '<br>কারণ: ' + esc(p.reason) : ''}
+    ${esc(p.note)}<br>${date(p.submittedAt)}${p.reason ? '<br>Reason: ' + esc(p.reason) : ''}
     ${['PENDING', 'PROCESSING'].includes(p.status) ? `<button data-act="ok" data-id="${p.id}">Approve</button>
     <button class="red" data-act="no" data-id="${p.id}">Reject</button>` : ''}</div>`).join('') ||
-    '<div class="card">কোনো পেমেন্ট নেই</div>',
+    '<div class="card">No payments yet</div>',
 
-  tg: () => `<form class="card" id="tg"><p>বর্তমান টোকেন: ${esc(D.telegram?.masked || 'নেই')}<br>
-    শেষ ফলাফল: ${esc(D.telegramStatus?.result || '—')}</p>
-    <input name="token" type="password" autocomplete="off" placeholder="নতুন Bot Token (না বদলালে খালি)">
+  tg: () => `<form class="card" id="tg"><p>Current token: ${esc(D.telegram?.masked || 'None')}<br>
+    Last result: ${esc(D.telegramStatus?.result || '—')}</p>
+    <input name="token" type="password" autocomplete="off" placeholder="New bot token (blank = keep)">
     <input name="chatId" placeholder="Chat ID" value="${esc(D.telegram?.chatId)}">
-    <label><input type="checkbox" name="enabled" style="width:auto" ${D.telegram?.enabled === false ? '' : 'checked'}> নোটিফিকেশন চালু</label>
-    <button>সেভ</button><button type="button" class="alt" data-act="test">টেস্ট মেসেজ</button>
-    <button type="button" class="red" data-act="off">Bot ডিসকানেক্ট</button></form>`,
+    <label><input type="checkbox" name="enabled" style="width:auto" ${D.telegram?.enabled === false ? '' : 'checked'}> Notifications on</label>
+    <button>Save</button><button type="button" class="alt" data-act="test">Send test</button>
+    <button type="button" class="red" data-act="off">Disconnect bot</button></form>`,
 
   logs: () => D.logs.map(l => `<div class="card">${l.event}<br>${esc(l.clientId)} ${esc(l.refId)}<br>${date(l.at)}</div>`).join('')
 };
@@ -122,14 +172,14 @@ document.addEventListener('click', async e => {
   if (t) { tab = t; render(); }
   if (act === 'refresh') load();
   if (act === 'out') auth.signOut();
-  if (act === 'sus') run('setSuspended', { clientId: id, suspended: !!on }, 'নিশ্চিত?');
-  if (act === 'ok') run('decidePayment', { paymentId: id, approve: true }, 'টাকা সত্যিই পেয়েছেন?');
-  if (act === 'no') { const reason = prompt('বাতিলের কারণ'); if (reason) run('decidePayment', { paymentId: id, approve: false, reason }); }
-  if (act === 'off') run('saveTelegram', { disconnect: true }, 'ডিসকানেক্ট করবেন?');
+  if (act === 'sus') run('setSuspended', { clientId: id, suspended: !!on }, 'Are you sure?');
+  if (act === 'ok') run('decidePayment', { paymentId: id, approve: true }, 'Have you really received the money?');
+  if (act === 'no') { const reason = prompt('Rejection reason'); if (reason) run('decidePayment', { paymentId: id, approve: false, reason }); }
+  if (act === 'off') run('saveTelegram', { disconnect: true }, 'Disconnect the bot?');
   if (act === 'test') { const r = await run('testTelegram'); if (r) alert(r.result); }
   if (act === 'copy') {
     const code = `<script src="${new URL('license-client.js', location.href)}" data-client="${id}" data-api="${API_URL}"><\/script>`;
-    navigator.clipboard.writeText(code).then(() => alert('কপি হয়েছে'), () => prompt('কপি করুন', code));
+    navigator.clipboard.writeText(code).then(() => alert('Copied'), () => prompt('Copy this', code));
   }
 });
 document.addEventListener('change', e => { if (e.target.id === 'search') { q = e.target.value; render(); } });
@@ -143,44 +193,44 @@ document.addEventListener('submit', e => {
     const methods = [['bKash', v.bkash], ['Nagad', v.nagad], ['Bangla QR', '', v.qr]]
       .filter(([, n, qr]) => n || qr)
       .map(([name, number, qrUrl]) => ({ name, number, qrUrl, instructions: v.info }));
-    run('setPaymentConfig', { clientId: f.dataset.id, amount: v.amount, methods }).then(r => r && alert('সেভ হয়েছে'));
+    run('setPaymentConfig', { clientId: f.dataset.id, amount: v.amount, methods }).then(r => r && alert('Saved'));
   }
 });
 </script>
 <script>
 let target = 'global', wide = false;
-Object.assign(tabs, { pd: 'পেমেন্ট ও ডিজাইন', admin: 'অ্যাডমিন' });
+Object.assign(tabs, { pd: 'Designer', admin: 'Admins' });
 const src = id => id === 'global' ? D.global : D.clients.find(c => c.id === id) || {};
-const options = sel => [['global', 'গ্লোবাল (সবার ডিফল্ট)'], ...D.clients.map(c => [c.id, c.name + ' — ' + c.appName])]
+const options = sel => [['global', 'Global (default for all)'], ...D.clients.map(c => [c.id, c.name + ' — ' + c.appName])]
   .map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
-const row = (m = {}) => `<div class="card m">${[['name', 'মেথডের নাম'], ['number', 'নম্বর'], ['qrUrl', 'QR ছবির https লিংক'], ['instructions', 'নির্দেশনা']]
+const row = (m = {}) => `<div class="card m">${[['name', 'Method name'], ['number', 'Number'], ['qrUrl', 'QR image https link'], ['instructions', 'Instructions']]
   .map(([k, p]) => `<input data-k="${k}" placeholder="${p}" value="${esc(m[k])}">`).join('')}
-  <label><input type="checkbox" data-k="enabled" style="width:auto" ${m.enabled === false ? '' : 'checked'}> চালু</label>
-  <button type="button" class="red" data-x="del">মুছুন</button></div>`;
-const texts = { title: 'পেজের শিরোনাম', subtitle: 'সাবটাইটেল', buttonText: 'বাটনের লেখা', logo: 'লোগো https লিংক',
-  banner: 'ব্যানার https লিংক', support: 'সাপোর্ট তথ্য', footer: 'ফুটার' };
+  <label><input type="checkbox" data-k="enabled" style="width:auto" ${m.enabled === false ? '' : 'checked'}> Enabled</label>
+  <button type="button" class="red" data-x="del">Remove</button></div>`;
+const texts = { title: 'Page title', subtitle: 'Subtitle', buttonText: 'Button text', logo: 'Logo https link',
+  banner: 'Banner https link', support: 'Support info', footer: 'Footer' };
 const base = { bg: '#0f1220', bg2: '#1d2340', text: '#ffffff', button: '#5b6cff', fontSize: 16, radius: 8, font: 'system-ui' };
 
 views.pd = () => {
   const s = src(target), p = s.paymentConfig || {}, d = { ...base, ...s.design };
   setTimeout(preview);
-  return `<div class="card">কার জন্য:<select id="target" style="width:100%;padding:10px">${options(target)}</select></div>
-  <div class="card"><h3>পেমেন্ট</h3><input id="amount" type="number" placeholder="টাকার পরিমাণ" value="${esc(p.amount)}">
+  return `<div class="card">Editing for:<select id="target" style="width:100%;padding:10px">${options(target)}</select></div>
+  <div class="card"><h3>Payments</h3><input id="amount" type="number" placeholder="Amount (BDT)" value="${esc(p.amount)}">
   <div id="rows">${(p.methods || [{ name: 'bKash' }, { name: 'Nagad' }, { name: 'Bangla QR' }]).map(row).join('')}</div>
-  <button class="alt" data-x="addrow">নতুন মেথড</button><button data-x="savepay">পেমেন্ট সেভ</button>
-  <button class="red" data-x="resetpay">রিসেট</button></div>
-  <form class="card" id="design" onsubmit="return false"><h3>ডিজাইন</h3>
-  অন্য জায়গার ডিজাইন কপি:<select id="copyfrom" style="width:100%"><option value="">—</option>${options()}</select>
+  <button class="alt" data-x="addrow">+ Add method</button><button data-x="savepay">Save payment</button>
+  <button class="red" data-x="resetpay">Reset</button></div>
+  <form class="card" id="design" onsubmit="return false"><h3>Page design</h3>
+  Copy design from:<select id="copyfrom" style="width:100%"><option value="">—</option>${options()}</select>
   ${Object.entries(texts).map(([k, t]) => `<input name="${k}" placeholder="${t}" value="${esc(d[k])}">`).join('')}
-  ${['bg', 'bg2', 'text', 'button'].map((k, i) => `<label>${['ব্যাকগ্রাউন্ড', 'গ্রেডিয়েন্ট', 'লেখা', 'বাটন'][i]}<input type="color" name="${k}" value="${esc(d[k])}"></label>`).join('')}
-  <label>ফন্ট সাইজ<input type="number" name="fontSize" value="${d.fontSize}"></label>
-  <label>কোণার গোলভাব<input type="number" name="radius" value="${d.radius}"></label>
+  ${['bg', 'bg2', 'text', 'button'].map((k, i) => `<label>${['Background', 'Gradient', 'Text', 'Button'][i]}<input type="color" name="${k}" value="${esc(d[k])}"></label>`).join('')}
+  <label>Font size<input type="number" name="fontSize" value="${d.fontSize}"></label>
+  <label>Corner radius<input type="number" name="radius" value="${d.radius}"></label>
   <select name="font">${['system-ui', 'serif', 'monospace'].map(f => `<option ${f === d.font ? 'selected' : ''}>${f}</option>`).join('')}</select>
-  <button type="button" class="alt" data-x="size">মোবাইল / ডেস্কটপ প্রিভিউ</button><div id="pv"></div>
-  <button type="button" data-x="savedesign">ডিজাইন পাবলিশ</button><button type="button" class="red" data-x="resetdesign">রিসেট</button></form>`;
+  <button type="button" class="alt" data-x="size">Mobile / desktop preview</button><div id="pv"></div>
+  <button type="button" data-x="savedesign">Publish design</button><button type="button" class="red" data-x="resetdesign">Reset</button></form>`;
 };
-views.admin = () => `<div class="card"><input id="ae" placeholder="দ্বিতীয় অ্যাডমিনের User UID">
-  <button data-x="addadmin">অ্যাডমিন যোগ</button><button class="red" data-x="deladmin">অ্যাডমিন বাতিল</button></div>`;
+views.admin = () => `<div class="card"><input id="ae" placeholder="User UID of second admin">
+  <button data-x="addadmin">Add admin</button><button class="red" data-x="deladmin">Remove admin</button></div>`;
 
 function preview() {
   const f = $('#design'); if (!f) return;
@@ -202,19 +252,19 @@ document.addEventListener('change', e => {
 });
 
 const save = (kind, value, reset) => run('saveSettings', { target, kind, value, reset },
-  reset ? 'মুছে ডিফল্টে ফিরবেন?' : '').then(r => r && alert('সেভ হয়েছে'));
+  reset ? 'Reset to default?' : '').then(r => r && alert('Saved'));
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-x]'); if (!b) return;
   const { x, id } = b.dataset, c = D.clients.find(k => k.id === id), upd = v => run('updateClient', { clientId: id, ...v });
   if (x === 'edit') {
-    const name = prompt('নাম', c.name), appName = name && prompt('অ্যাপের নাম', c.appName);
-    const contact = appName && prompt('যোগাযোগ', c.contact);
+    const name = prompt('Name', c.name), appName = name && prompt('App name', c.appName);
+    const contact = appName && prompt('Contact', c.contact);
     if (appName && contact !== null) upd({ action: 'edit', name, appName, contact });
   }
-  if (x === 'extend') { const days = prompt('কত দিন বাড়াবেন?'); if (days) upd({ action: 'extend', days }); }
+  if (x === 'extend') { const days = prompt('Extend by how many days?'); if (days) upd({ action: 'extend', days }); }
   if (x === 'archive') upd({ action: 'archive', archived: !c.archived });
   if (x === 'history') alert([...D.payments.filter(p => p.clientId === id).map(p => `${date(p.submittedAt)}: ${p.status} BDT ${p.amount}`),
-    ...D.logs.filter(l => l.clientId === id).map(l => `${date(l.at)}: ${l.event}`)].join('\n') || 'কিছু নেই');
+    ...D.logs.filter(l => l.clientId === id).map(l => `${date(l.at)}: ${l.event}`)].join('\n') || 'Nothing yet');
   if (x === 'addrow') $('#rows').insertAdjacentHTML('beforeend', row());
   if (x === 'del') b.parentElement.remove();
   if (x === 'savepay') save('payment', { amount: $('#amount').value, methods: [...document.querySelectorAll('.m')].map(m =>
@@ -223,8 +273,44 @@ document.addEventListener('click', e => {
   if (x === 'resetpay') save('payment', null, true);
   if (x === 'resetdesign') save('design', null, true);
   if (x === 'size') { wide = !wide; preview(); }
-  if (x === 'addadmin' || x === 'deladmin') run('setAdmin', { uid: $('#ae').value, admin: x === 'addadmin' }, 'নিশ্চিত?');
+  if (x === 'addadmin' || x === 'deladmin') run('setAdmin', { uid: $('#ae').value, admin: x === 'addadmin' }, 'Are you sure?');
 });
 </script>
 
+<script>
+let toastTimer, busy = 0;
+window.alert = msg => {
+  document.getElementById('toast')?.remove();
+  const t = document.createElement('div');
+  t.id = 'toast'; t.textContent = msg; t.onclick = () => t.remove();
+  document.body.append(t);
+  clearTimeout(toastTimer);
+  if (String(msg).length < 120) toastTimer = setTimeout(() => t.remove(), 3500);
+};
+const rawFetch = window.fetch.bind(window);
+window.fetch = (...a) => {
+  document.getElementById('bar').classList.add('on'); busy++;
+  return rawFetch(...a).finally(() => { if (!--busy) document.getElementById('bar').classList.remove('on'); });
+};
+auth.onAuthStateChanged(() => setTimeout(() => document.getElementById('splash').classList.add('done'), 500));
+</script>
+<script>
+const pages = {
+  dash: ['📊', 'Dashboard', 'Your business at a glance'],
+  clients: ['👥', 'Clients', 'Licenses, trials and access'],
+  pay: ['💳', 'Payments', 'Verify before you approve'],
+  tg: ['✈️', 'Telegram', 'Payment notifications'],
+  logs: ['🧾', 'Activity', 'Latest admin actions'],
+  pd: ['🎨', 'Designer', 'Payment methods and page style'],
+  admin: ['🛡️', 'Admins', 'Who can open this panel']
+};
+const baseRender = render;
+render = function () {
+  baseRender();
+  const [icon, title, sub] = pages[tab];
+  document.getElementById('app').dataset.page = tab;
+  document.getElementById('view').insertAdjacentHTML('afterbegin',
+    `<div class="hero"><i>${icon}</i><div><h2>${title}</h2><small>${sub}</small></div></div>`);
+};
+</script>
 </body></html>
