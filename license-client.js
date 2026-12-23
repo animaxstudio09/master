@@ -8,7 +8,7 @@
   };
   const CSS = `
   *{box-sizing:border-box;margin:0;padding:0}
-  .bg{position:fixed;inset:0;overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 14px 24px;color:#fff;background:radial-gradient(circle at 0 0,#4a12a8 0,transparent 35%),radial-gradient(circle at 100% 100%,#5b0f8f 0,transparent 35%),#0a0424;font:15px/1.5 system-ui,sans-serif;text-align:center}
+  .bg{position:absolute;inset:0;overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 14px 24px;color:#fff;background:radial-gradient(circle at 0 0,#4a12a8 0,transparent 35%),radial-gradient(circle at 100% 100%,#5b0f8f 0,transparent 35%),#0a0424;font:15px/1.5 system-ui,sans-serif;text-align:center}
   .wrap{max-width:430px;margin:auto}
   .lang{display:flex;justify-content:flex-end;gap:6px;margin-bottom:10px}
   .lang button{border:1px solid #7c3aed;border-radius:99px;padding:4px 12px;background:none;color:inherit;font:600 12px system-ui}
@@ -101,7 +101,14 @@
   .apply{flex:none;border:0;border-radius:8px;padding:6px 14px;background:linear-gradient(90deg,#7c3aed,#ec4899);color:#fff;font:700 12px system-ui}
   .deal{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 10px;margin-bottom:8px;padding:7px 10px;border-radius:12px;border:1.5px dashed #34d399;background:#064e3b88;box-shadow:0 0 18px #10b98188}
   .deal s{opacity:.65}.deal b{font-size:21px;color:#ffd21f}.deal em{font-style:normal;font-weight:700;font-size:12px;color:#6ee7b7}
-  @media(max-width:340px){.shield,.who img,.badge{display:none}}`;
+  @media(max-width:340px){.shield,.who img,.badge{display:none}}
+  .panel,.alert,.main{animation:none;backdrop-filter:none;box-shadow:0 0 14px #7c3aed88}
+  .alert{box-shadow:0 0 18px #ff2d5599}
+  .typing .lang,.typing .brand,.typing .alert,.typing .head,.typing .feats,.typing .foot,.typing .tick,.typing:before,.typing:after{display:none}
+  .typing{padding-top:6px}.typing .wrap{justify-content:flex-start}
+  .typing .head+.method{margin:0}.typing .badge,.typing .who img{height:40px}
+  .typing .panel{margin-bottom:6px;padding:7px}.typing .method{padding:6px 8px}
+  .typing .field{margin-bottom:5px}.typing .field input{padding:7px 0}.typing .main{padding:9px}`;
 
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const ICON = {
@@ -129,6 +136,7 @@
       due: 'Amount to pay', s1: 'Choose a method and send money', s2: 'Submit your payment details',
       pick: 'Select Payment Method', wallet: 'Mobile Banking', feats: ['Instant<br>Access', 'Secure<br>Payment', '24/7<br>Support'],
       promo: 'Promo code (optional)', apply: 'Apply', saved: 'You save', bad: 'Invalid promo code',
+      eTrx: 'Transaction ID must have at least 6 letters or numbers.', eAmount: 'Enter the amount you sent.', eSender: 'Enter the full 11-digit number you sent from.',
       copy: 'Copy', copied: 'Copied ✓', help: 'Send the exact amount to this number.',
       trxId: 'Transaction ID', amount: 'Amount', sender: 'Sender number', note: 'Reference (optional)',
       submit: 'Submit Payment', retry: 'Check again', rejected: 'Your last payment was rejected: '
@@ -141,6 +149,7 @@
       due: 'পরিশোধ করতে হবে', s1: 'মাধ্যম বেছে টাকা পাঠান', s2: 'পেমেন্টের তথ্য জমা দিন',
       pick: 'পেমেন্ট মাধ্যম', wallet: 'মোবাইল ব্যাংকিং', feats: ['দ্রুত<br>চালু', 'নিরাপদ<br>পেমেন্ট', '২৪/৭<br>সাপোর্ট'],
       promo: 'প্রোমো কোড (ঐচ্ছিক)', apply: 'যোগ করুন', saved: 'আপনার সাশ্রয়', bad: 'প্রোমো কোডটি সঠিক নয়',
+      eTrx: 'Transaction ID কমপক্ষে ৬টি ইংরেজি অক্ষর বা সংখ্যা হতে হবে।', eAmount: 'কত টাকা পাঠিয়েছেন সেটা লিখুন।', eSender: 'যে নম্বর থেকে পাঠিয়েছেন সেটার ১১টি সংখ্যা লিখুন।',
       copy: 'কপি', copied: 'কপি হয়েছে ✓', help: 'এই নম্বরে সঠিক পরিমাণ টাকা পাঠান।',
       trxId: 'Transaction ID', amount: 'কত টাকা পাঠিয়েছেন', sender: 'যে নম্বর থেকে পাঠিয়েছেন', note: 'রেফারেন্স (ঐচ্ছিক)',
       submit: 'পেমেন্ট জমা দিন', retry: 'আবার চেক করুন', rejected: 'আগের পেমেন্ট বাতিল হয়েছে: '
@@ -163,6 +172,24 @@
     const root = box.attachShadow({ mode: 'open' });  // the app's own CSS cannot break this screen
     el('style', CSS, root);
     const bg = el('div', '', root); bg.className = 'bg';
+    const view = window.visualViewport;
+    let full = 0, width = 0;
+    const fit = () => {
+      if (!view || view.scale > 1.05) return;
+      const host = root.host;
+      if (!host.isConnected) return view.removeEventListener('resize', fit);
+      if (view.width !== width) { width = view.width; full = 0; }  // phone was rotated
+      full = Math.max(full, view.height);
+      host.style.top = view.offsetTop + 'px'; host.style.height = view.height + 'px'; host.style.bottom = 'auto';
+      const typing = view.height < full * .75 && root.activeElement?.tagName === 'INPUT';
+      if (typing === bg.classList.contains('typing')) return;
+      bg.classList.toggle('typing', typing);
+      if (typing) setTimeout(() => root.activeElement?.scrollIntoView({ block: 'nearest' }), 50);
+      else bg.scrollTop = 0;
+    };
+    view?.addEventListener('resize', fit);
+    bg.addEventListener('focusin', () => setTimeout(fit, 300));
+    fit();
     if (t.bg) bg.style.background = t.bg2 ? `linear-gradient(${t.bg},${t.bg2})` : t.bg;
     if (t.text) bg.style.color = t.text;
     if (t.font) bg.style.fontFamily = t.font;
@@ -266,7 +293,13 @@
     };
     const btn = add('button', 'main', '', form); btn.innerHTML = ICON.send; add('span', '', own(t.buttonText, L.submit), btn);
     form.onsubmit = async e => {
-      e.preventDefault(); btn.disabled = true;
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(form));
+      const wrong = v.trxId.replace(/[^a-z0-9]/gi, '').length < 6 ? ['trxId', L.eTrx]
+        : !(Number(v.amount) > 0) ? ['amount', L.eAmount]
+        : !/^\+?\d{11,14}$/.test(v.sender.trim()) ? ['sender', L.eSender] : null;
+      if (wrong) { alert(wrong[1]); form.querySelector(`input[name="${wrong[0]}"]`).focus(); return; }
+      btn.disabled = true;
       try {
         const r = await fetch(api + '/submitPayment', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ clientId: id, ...Object.fromEntries(new FormData(form)) }) });
