@@ -59,7 +59,8 @@ b.n{display:block;font-size:32px;font-weight:800;color:#fff}
 #app[data-page=dash] .grid .card:nth-child(4){--c:#ff4d6d}#app[data-page=dash] .grid .card:nth-child(5){--c:#1fd18a}
 #app[data-page=dash] .grid .card:nth-child(6){--c:#f0932b}#app[data-page=dash] .grid .card:nth-child(7){--c:#55efc4}
 #app[data-page=dash] .grid .card:nth-child(8){--c:#fd79a8}
-</style></head><body><main>
+</style><style>.cl summary{cursor:pointer;padding:2px 0}.cl .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.cl form{margin-bottom:10px}</style>
+</head><body><main>
 <div id="splash"><div class="logo">M</div></div><div id="bar"></div>
 <form id="login" class="card" hidden><div class="logo">M</div><h2>MODS PRO</h2><p class="sub">License control center</p>
 <input id="email" type="email" placeholder="Email address" required><input id="pass" type="password" placeholder="Password" required>
@@ -95,6 +96,11 @@ const call = async (name, data) => {
 };
 const date = t => new Date(t).toLocaleString('en-GB');
 let D, tab = 'dash', q = '';
+const opened = new Set();  // client boxes stay open after a refresh
+document.addEventListener('toggle', e => {
+  const id = e.target.dataset?.cl;
+  if (id) e.target.open ? opened.add(id) : opened.delete(id);
+}, true);
 
 $('#login').onsubmit = e => { e.preventDefault();
   auth.signInWithEmailAndPassword($('#email').value, $('#pass').value).catch(x => alert(x.message)); };
@@ -133,26 +139,32 @@ const views = {
     ['Lifetime', count(D.clients, 'PAID_LIFETIME')], ['Pending payments', count(D.payments, 'PENDING')],
     ['Approved', count(D.payments, 'APPROVED')], ['Rejected', count(D.payments, 'REJECTED')],
     ['Revenue (BDT)', D.payments.filter(p => p.status === 'APPROVED').reduce((a, p) => a + p.amount, 0)]
-  ].map(([k, v]) => `<div class="card">${k}<b class="n">${v}</b></div>`).join('') + '</div>',
+  ].map(([k, v]) => `<div class="card">${k}<b class="n">${v}</b></div>`).join('') + '</div><button class="red" data-act="reset" style="width:100%">Reset payments, revenue and logs</button>',
 
-  clients: () => `<form class="card" id="add"><input name="name" placeholder="Client name" required>
-    <input name="appName" placeholder="App name" required><input name="contact" placeholder="Contact">
+  clients: () => `<form class="card" id="add"><input name="name" placeholder="Client name (any text)" required>
+    <input name="appName" placeholder="App name (any text)" required><input name="contact" placeholder="Contact (optional)">
     <input name="amount" type="number" min="1" step="any" value="7" placeholder="How many (not needed for Lifetime)">
     <select name="unit" style="width:100%;padding:10px">${unitOptions}</select>
     <button>+ Add client</button></form>
     <input id="search" placeholder="Search, then press Enter" value="${esc(q)}">` +
-    D.clients.filter(c => (q || !c.archived) && (c.name + c.appName + c.id).toLowerCase().includes(q.toLowerCase())).map(c => {
-      const cfg = c.paymentConfig || {}, m = cfg.methods || [];
-      const get = n => m.find(x => x.name === n) || {};
-      return `<div class="card"><b>${esc(c.name)}</b> — ${esc(c.appName)}<br>${esc(c.contact)}<br>
-      <span class="badge ${c.status}">${c.status.replace("_", " ")}</span> ${c.status === 'PAID_LIFETIME' ? 'Lifetime' : 'Trial ends: ' + date(c.trialEndsAt)}<br>${c.id}
-      <button class="alt" data-act="copy" data-id="${c.id}">Copy integration code</button>
-      <button class="${c.status === 'SUSPENDED' ? '' : 'red'}" data-act="sus" data-id="${c.id}"
-       data-on="${c.status === 'SUSPENDED' ? '' : '1'}">${c.status === 'SUSPENDED' ? 'Restore' : 'Suspend'}</button>
-      ${['edit', 'archive', 'history'].map((a, i) => `<button class="alt" data-x="${a}" data-id="${c.id}">${['Edit', c.archived ? 'Unarchive' : 'Archive', 'History'][i]}</button>`).join('')}
-      <form class="time" data-id="${c.id}"><input name="amount" type="number" min="1" step="any" value="7" placeholder="How many (not needed for Lifetime)">
-    <select name="unit" style="width:100%;padding:10px">${unitOptions}</select><button>Set time from now</button></form></div>`;
-    }).join(''),
+    D.clients.filter(c => (q || !c.archived) && (c.name + c.appName + c.id).toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .map(c => `<details class="card cl" data-cl="${c.id}" ${opened.has(c.id) ? 'open' : ''}>
+      <summary><b>${esc(c.appName)}</b> · ${esc(c.name)} <span class="badge ${c.status}">${c.status.replace('PAID_', '').replace('TRIAL_', '')}</span></summary>
+      <small>${c.status === 'PAID_LIFETIME' ? 'Lifetime' : 'Trial ends: ' + date(c.trialEndsAt)}<br>${c.id}</small>
+      <div class="acts">
+        <button data-act="copy" data-id="${c.id}">Copy web code</button>
+        <button data-act="flutter" data-id="${c.id}">Flutter file</button>
+        <button class="${c.status === 'SUSPENDED' ? '' : 'red'}" data-act="sus" data-id="${c.id}" data-on="${c.status === 'SUSPENDED' ? '' : '1'}">${c.status === 'SUSPENDED' ? 'Restore' : 'Suspend'}</button>
+        <button class="alt" data-x="history" data-id="${c.id}">History</button>
+        <button class="alt" data-x="archive" data-id="${c.id}">${c.archived ? 'Unarchive' : 'Archive'}</button>
+      </div>
+      <form class="edit" data-id="${c.id}"><input name="name" value="${esc(c.name)}" placeholder="Client name" required>
+        <input name="appName" value="${esc(c.appName)}" placeholder="App name" required>
+        <input name="contact" value="${esc(c.contact)}" placeholder="Contact number"><button>Save changes</button></form>
+      <form class="time" data-id="${c.id}"><input name="amount" type="number" min="1" step="any" value="7">
+        <select name="unit" style="width:100%;padding:10px">${unitOptions}</select><button>Set time from now</button></form>
+      <button class="red" data-act="del" data-id="${c.id}" style="width:100%">Delete client</button></details>`).join(''),
 
   pay: () => D.payments.map(p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>
     ${esc(p.method)} · BDT ${p.amount}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>
@@ -181,10 +193,18 @@ document.addEventListener('click', async e => {
   if (act === 'sus') run('setSuspended', { clientId: id, suspended: !!on }, 'Are you sure?');
   if (act === 'ok') run('decidePayment', { paymentId: id, approve: true }, 'Have you really received the money?');
   if (act === 'no') { const reason = prompt('Rejection reason'); if (reason) run('decidePayment', { paymentId: id, approve: false, reason }); }
+  if (act === 'flutter') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([$('#dartsrc').textContent.replace('__CLIENT_ID__', id)], { type: 'application/octet-stream' }));
+    a.download = 'mods_license.dart'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  if (act === 'del') run('deleteClient', { clientId: id }, 'Delete this client for good? Their app will be locked.');
+  if (act === 'reset' && confirm('Delete ALL payments (also pending ones), revenue, logs and install counts? This cannot be undone.')) run('resetStats');
   if (act === 'off') run('saveTelegram', { disconnect: true }, 'Disconnect the bot?');
   if (act === 'test') { const r = await run('testTelegram'); if (r) alert(r.result); }
   if (act === 'copy') {
-    const code = `<script src="${new URL('license-client.js', location.href)}" data-client="${id}" data-api="${API_URL}"><\/script>`;
+    const code = `<script src="${new URL('license-client.js', location.href)}" data-client="${id}"><\/script>`;
     navigator.clipboard.writeText(code).then(() => alert('Copied'), () => prompt('Copy this', code));
   }
 });
@@ -193,8 +213,11 @@ document.addEventListener('submit', e => {
   const f = e.target; if (f.id === 'login' || f.id.startsWith('dp')) return;
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
-  if (f.id === 'add') run('createClient', v);
+  if (f.id === 'add') { q = ''; run('createClient', v).then(r => r && alert('Client added. It is at the top of the list.')); }
+  if (f.className === 'edit') run('updateClient', { clientId: f.dataset.id, action: 'edit', ...v }).then(r => r && alert('Saved'));
   if (f.id === 'promo') run('savePromo', v);
+  if (f.id === 'ann') run('saveAnnouncement', { target, ...v });
+  if (f.id === 'winback') run('saveWinback', { ...v, enabled: !!v.enabled });
   if (f.className === 'time') run('updateClient', { clientId: f.dataset.id, action: 'settime', ...v },
     `Set ${v.unit === 'lifetime' ? 'Lifetime' : v.amount + ' ' + v.unit + '(s)'} from now? This replaces the current time.`);
   if (f.id === 'tg') run('saveTelegram', { ...v, enabled: !!v.enabled });
@@ -231,6 +254,21 @@ document.addEventListener('change', e => {
   img.onerror = () => alert('Could not open this picture');
   img.src = url;
 });
+// in-app popup and win-back offer, on the Designer tab
+const announceCard = () => { const a = src(target).announcement || {};
+  return `<form class="card" id="ann"><h3>In-app announcement (popup)</h3>
+  <input name="title" placeholder="Title" value="${esc(a.title)}">
+  <textarea name="message" rows="3" placeholder="Message" style="width:100%">${esc(a.message)}</textarea>
+  <input name="imageUrl" placeholder="Image https link (optional)" value="${esc(a.imageUrl)}">
+  <input name="buttonText" placeholder="Button text (optional)" value="${esc(a.buttonText)}">
+  <input name="buttonLink" placeholder="Button https link (optional)" value="${esc(a.buttonLink)}">
+  <button>Save &amp; show</button><button type="button" class="red" data-x="clearann">Clear</button></form>`; };
+const winbackCard = () => { const w = D.global?.winback || {};
+  return `<form class="card" id="winback"><h3>Win-back offer</h3>
+  <label><input type="checkbox" name="enabled" style="width:auto" ${w.enabled ? 'checked' : ''}> Enabled</label>
+  <input name="days" type="number" min="1" value="${w.days || 3}" placeholder="Days after expiry, unpaid">
+  <input name="percent" type="number" min="1" max="90" value="${w.percent || 20}" placeholder="Discount %">
+  <button>Save</button></form>`; };
 // promo codes, on the Designer tab
 const promoCard = () => `<form class="card" id="promo"><h3>Promo codes</h3>
   <input name="code" placeholder="Code, e.g. SAVE100" maxlength="30" required>
@@ -239,6 +277,7 @@ const promoCard = () => `<form class="card" id="promo"><h3>Promo codes</h3>
   ${Object.entries(D.global?.promos || {}).map(([c, p]) => `<p><b>${esc(c)}</b> · ${p.type === 'percent' ? esc(p.value) + '% off' : 'BDT ' + esc(p.value) + ' off'}
     <button type="button" class="red" data-promo="${esc(c)}">Delete</button></p>`).join('')}</form>`;
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-x="clearann"]')) run('saveAnnouncement', { target, clear: true }, 'Clear the announcement for this target?');
   const b = e.target.closest('[data-promo]');
   if (b) run('deletePromo', { code: b.dataset.promo }, 'Delete ' + b.dataset.promo + '?');
 });
@@ -358,6 +397,271 @@ render = function () {
   document.getElementById('view').insertAdjacentHTML('afterbegin',
     `<div class="hero"><i>${icon}</i><div><h2>${title}</h2><small>${sub}</small></div></div>`);
 };
+</script>
+<script type="text/plain" id="dartsrc">
+// MODS PRO license + developer profile for Flutter
+// pubspec.yaml: http, shared_preferences, url_launcher
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+const _id = '__CLIENT_ID__';
+const _api = 'https://frosty-lab-a47b.freefire368401.workers.dev';
+const _db = 'https://mod098-default-rtdb.firebaseio.com/devProfile';
+
+Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
+  final r = await http.post(Uri.parse('$_api/$path'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body)).timeout(const Duration(seconds: 20));
+  final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+  if (r.statusCode >= 300) throw j['error'] ?? 'Error';
+  return j;
+}
+
+/// MaterialApp(builder: (context, child) => ModsLicense(child: child!), ...)
+class ModsLicense extends StatefulWidget {
+  const ModsLicense({super.key, required this.child});
+  final Widget child;
+  @override
+  State<ModsLicense> createState() => _ModsLicenseState();
+}
+
+class _ModsLicenseState extends State<ModsLicense> with WidgetsBindingObserver {
+  final data = ValueNotifier<Map<String, dynamic>?>(null); // null = not locked
+  Timer? every, soon;
+  late final entry = OverlayEntry(builder: (_) => ValueListenableBuilder<Map<String, dynamic>?>(
+      valueListenable: data, builder: (_, d, __) => d == null ? const SizedBox() : _Lock(d, check)));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    every = Timer.periodic(const Duration(minutes: 1), (_) => check());
+    check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    every?.cancel();
+    soon?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) check();
+  }
+
+  Future<void> check() async {
+    final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic>? next;
+    try {
+      final r = await http.get(Uri.parse('$_api/checkLicense?clientId=$_id')).timeout(const Duration(seconds: 15));
+      final d = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      if (r.statusCode != 200 || d['allowed'] is! bool) throw 'bad answer';
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final left = (d['left'] as num?)?.toInt();
+      await prefs.setString('mods_lic', jsonEncode({'allowed': d['allowed'], 'status': d['status'], 'at': now, 'until': left == null ? 0 : now + left}));
+      soon?.cancel();
+      if (left != null && left < 60000) soon = Timer(Duration(milliseconds: left + 1000), check);
+      if (d['allowed'] != true) next = d;
+    } catch (_) {
+      final c = jsonDecode(prefs.getString('mods_lic') ?? 'null');
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final ok = c != null && c['allowed'] == true &&
+          (c['status'] == 'PAID_LIFETIME' || (now - c['at'] < 86400000 && (c['until'] == 0 || now < c['until'])));
+      if (!ok) next = data.value ?? {'status': 'OFFLINE'};
+    }
+    if (!mounted) return;
+    if (jsonEncode(next) != jsonEncode(data.value)) setState(() => data.value = next);
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Offstage(offstage: data.value != null, child: widget.child),
+        if (data.value != null) Positioned.fill(child: Overlay(initialEntries: [entry])),
+      ]);
+}
+
+class _Lock extends StatefulWidget {
+  const _Lock(this.d, this.recheck);
+  final Map<String, dynamic> d;
+  final Future<void> Function() recheck;
+  @override
+  State<_Lock> createState() => _LockState();
+}
+
+class _LockState extends State<_Lock> {
+  final trx = TextEditingController(), amount = TextEditingController(), sender = TextEditingController(), promo = TextEditingController();
+  bool bn = false, busy = false;
+  Map<String, dynamic>? deal;
+  String note = '';
+
+  String t(String en, String b) => bn ? b : en;
+
+  Future<void> run(Future<void> Function() job) async {
+    setState(() { busy = true; note = ''; });
+    try {
+      await job();
+    } catch (e) {
+      note = e is String ? e : t('Check your internet connection', 'ইন্টারনেট সংযোগ দেখুন');
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  void submit(String method) {
+    if (trx.text.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length < 6) {
+      setState(() => note = t('Transaction ID needs at least 6 characters', 'Transaction ID কমপক্ষে ৬ অক্ষরের হতে হবে'));
+    } else if ((double.tryParse(amount.text) ?? 0) <= 0) {
+      setState(() => note = t('Enter the amount', 'টাকার পরিমাণ লিখুন'));
+    } else if (!RegExp(r'^\+?\d{11,14}$').hasMatch(sender.text.trim())) {
+      setState(() => note = t('Enter the full sender number', 'প্রেরকের পুরো নম্বর লিখুন'));
+    } else {
+      run(() async {
+        await _post('submitPayment', {'clientId': _id, 'method': method, 'trxId': trx.text, 'amount': double.parse(amount.text), 'sender': sender.text.trim(), 'promo': promo.text.trim()});
+        await widget.recheck();
+      });
+    }
+  }
+
+  Widget box(Color c, Widget child) => Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: const Color(0xFF17093A), borderRadius: BorderRadius.circular(18), border: Border.all(color: c, width: 1.5), boxShadow: [BoxShadow(color: c, blurRadius: 12)]),
+      child: child);
+
+  Widget field(TextEditingController c, String label, IconData icon, [TextInputType? type]) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(controller: c, keyboardType: type, onChanged: c == promo ? (_) => setState(() => deal = null) : null,
+          decoration: InputDecoration(isDense: true, prefixIcon: Icon(icon), hintText: label, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))));
+
+  Widget logo(String url, String name) {
+    final letter = CircleAvatar(child: Text(name.isEmpty ? '?' : name[0]));
+    Widget fail(BuildContext _, Object __, StackTrace? ___) => letter;
+    if (url.startsWith('data:image')) return Image.memory(base64Decode(url.split(',').last), width: 56, height: 44, errorBuilder: fail);
+    return url.isEmpty ? letter : Image.network(url, width: 56, height: 44, errorBuilder: fail);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.d;
+    final status = d['status'];
+    final pending = d['payment']?['status'] == 'PENDING';
+    final cfg = d['paymentConfig'];
+    final methods = (cfg?['methods'] as List?) ?? [];
+    final canPay = status == 'TRIAL_EXPIRED' && !pending && methods.isNotEmpty;
+    final title = status == 'SUSPENDED' ? t('License Suspended', 'লাইসেন্স স্থগিত')
+        : status == 'OFFLINE' ? t('No Connection', 'ইন্টারনেট সংযোগ নেই')
+        : pending ? t('Verifying Payment', 'পেমেন্ট যাচাই হচ্ছে')
+        : t('LICENSE EXPIRED', 'লাইসেন্সের মেয়াদ শেষ');
+    return Theme(
+      data: ThemeData(brightness: Brightness.dark, colorSchemeSeed: const Color(0xFFB026FF), useMaterial3: true),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0A0424),
+        body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 430), child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(14), children: [
+          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => setState(() => bn = !bn), child: Text(bn ? 'English' : 'বাংলা'))),
+          box(const Color(0xFFFF2D55), Column(children: [
+            const Icon(Icons.lock, size: 44, color: Color(0xFFFF5470)),
+            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            if (canPay) Text('BDT ${deal?['final'] ?? cfg['amount']}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFFFFD21F))),
+            if (d['payment']?['status'] == 'REJECTED') Text('${t('Payment rejected', 'পেমেন্ট বাতিল')}: ${d['payment']['reason'] ?? ''}', textAlign: TextAlign.center),
+            if (!canPay && !pending) Text(t('Please contact the developer.', 'ডেভেলপারের সাথে যোগাযোগ করুন।')),
+          ])),
+          if (canPay) ...[
+            box(const Color(0xFFE2136E), Row(children: [
+              logo('${methods[0]['logoUrl'] ?? ''}', '${methods[0]['name']}'),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${methods[0]['name']}'),
+                Text('${methods[0]['number'] ?? ''}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                if ('${methods[0]['instructions'] ?? ''}'.isNotEmpty) Text('${methods[0]['instructions']}', style: const TextStyle(fontSize: 12)),
+              ])),
+              IconButton(icon: const Icon(Icons.copy), onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: '${methods[0]['number'] ?? ''}'));
+                if (mounted) setState(() => note = t('Number copied', 'নম্বর কপি হয়েছে'));
+              }),
+            ])),
+            box(const Color(0xFF8B2CF5), Column(children: [
+              field(trx, 'Transaction ID', Icons.receipt_long),
+              field(amount, t('Amount', 'টাকার পরিমাণ'), Icons.payments, TextInputType.number),
+              field(sender, t('Sender number', 'প্রেরকের নম্বর'), Icons.phone_android, TextInputType.phone),
+              Row(children: [
+                Expanded(child: field(promo, t('Promo code', 'প্রোমো কোড'), Icons.local_offer)),
+                TextButton(onPressed: busy || promo.text.trim().isEmpty ? null : () => run(() async {
+                  deal = await _post('applyPromo', {'clientId': _id, 'code': promo.text.trim()});
+                }), child: Text(t('Apply', 'যোগ করুন'))),
+              ]),
+              if (deal != null) Text('৳${deal!['price']} → ৳${deal!['final']}  (${t('You save', 'সাশ্রয়')} ৳${deal!['discount']})', style: const TextStyle(color: Color(0xFF6EE7B7), fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : () => submit('${methods[0]['name']}'), icon: const Icon(Icons.send), label: Text(t('Submit Payment', 'পেমেন্ট জমা দিন')))),
+            ])),
+          ],
+          if (note.isNotEmpty) Text(note, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFD21F))),
+          if (!canPay) FilledButton(onPressed: busy ? null : () => run(widget.recheck), child: Text(t('Check again', 'আবার চেক করুন'))),
+        ])))),
+      ),
+    );
+  }
+}
+
+/// Put this inside your Profile page: const DeveloperProfileTile()
+class DeveloperProfileTile extends StatefulWidget {
+  const DeveloperProfileTile({super.key});
+  @override
+  State<DeveloperProfileTile> createState() => _TileState();
+}
+
+class _TileState extends State<DeveloperProfileTile> {
+  late final Future<Map<String, dynamic>?> info = load();
+
+  Future<Map<String, dynamic>?> load() async {
+    try {
+      final key = jsonDecode((await http.get(Uri.parse('$_db/keys/$_id.json'))).body);
+      if (key?['active'] != true) return null;
+      final i = jsonDecode(utf8.decode((await http.get(Uri.parse('$_db/info.json'))).bodyBytes));
+      if (i == null) return null;
+      final prefs = await SharedPreferences.getInstance();
+      final device = prefs.getString('mods_dev') ?? 'f${DateTime.now().millisecondsSinceEpoch}${Random().nextInt(999999)}';
+      await prefs.setString('mods_dev', device);
+      await http.put(Uri.parse('$_db/installs/$_id/$device.json'), body: '{".sv":"timestamp"}');
+      return Map<String, dynamic>.from(i);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(future: info, builder: (context, s) {
+        final i = s.data;
+        if (i == null) return const SizedBox();
+        final number = '${i['whatsapp'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+        return ListTile(
+          leading: const Icon(Icons.code),
+          title: const Text('Developer Profile'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('Developer Profile')),
+                body: ListView(padding: const EdgeInsets.all(20), children: [
+                  Center(child: CircleAvatar(radius: 66, backgroundImage: NetworkImage('${i['photo']}'))),
+                  const SizedBox(height: 14),
+                  Text('${i['name'] ?? ''}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                  Text('${i['title'] ?? ''}', textAlign: TextAlign.center),
+                  const SizedBox(height: 14),
+                  Text('${i['about'] ?? ''}', textAlign: TextAlign.center),
+                  for (final line in '${i['services'] ?? ''}'.split('\n').where((x) => x.isNotEmpty))
+                    ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: Text(line)),
+                  if (number.isNotEmpty)
+                    FilledButton.icon(icon: const Icon(Icons.chat), label: const Text('WhatsApp'),
+                        onPressed: () => launchUrl(Uri.parse('https://wa.me/$number'), mode: LaunchMode.externalApplication)),
+                ]),
+              ))),
+        );
+      });
+}
 </script>
 <script type="text/plain" id="dpsrc">
 (() => {
@@ -481,7 +785,7 @@ render = function () {
   }
 
   const designer = views.pd;
-  views.pd = () => designer() + promoCard();
+  views.pd = () => designer() + promoCard() + announceCard() + winbackCard();
   Object.assign(tabs, { dev: 'Dev Profile' });
   pages.dev = ['👨‍💻', 'Developer Profile', 'One profile for all your apps'];
   views.dev = () => { setTimeout(fill); return '<div id="dpbox"><div class="card">Loading…</div></div>'; };
