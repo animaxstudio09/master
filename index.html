@@ -194,6 +194,7 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
   if (f.id === 'add') run('createClient', v);
+  if (f.id === 'promo') run('savePromo', v);
   if (f.className === 'time') run('updateClient', { clientId: f.dataset.id, action: 'settime', ...v },
     `Set ${v.unit === 'lifetime' ? 'Lifetime' : v.amount + ' ' + v.unit + '(s)'} from now? This replaces the current time.`);
   if (f.id === 'tg') run('saveTelegram', { ...v, enabled: !!v.enabled });
@@ -211,9 +212,46 @@ Object.assign(tabs, { pd: 'Designer', admin: 'Admins' });
 const src = id => id === 'global' ? D.global : D.clients.find(c => c.id === id) || {};
 const options = sel => [['global', 'Global (default for all)'], ...D.clients.map(c => [c.id, c.name + ' — ' + c.appName])]
   .map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
-const row = (m = {}) => `<div class="card m">${[['name', 'Method name'], ['number', 'Number'], ['qrUrl', 'QR image https link'], ['instructions', 'Instructions']]
+// shrink the chosen picture and keep it inside the payment settings
+document.addEventListener('change', e => {
+  const file = e.target.matches('[data-logo]') && e.target.files[0];
+  if (!file) return;
+  const card = e.target.closest('.m'), img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const k = Math.min(1, 200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const data = c.toDataURL('image/png').length < 78000 ? c.toDataURL('image/png') : c.toDataURL('image/webp', .8);
+    URL.revokeObjectURL(url);
+    if (data.length >= 80000) return alert('This picture is too big. Choose a smaller one.');
+    card.querySelector('[data-k="logoUrl"]').value = data;
+    const p = card.querySelector('[data-preview]'); p.src = data; p.style.display = 'block';
+    alert('Logo added. Now press Save payment.');
+  };
+  img.onerror = () => alert('Could not open this picture');
+  img.src = url;
+});
+// promo codes, on the Designer tab
+const promoCard = () => `<form class="card" id="promo"><h3>Promo codes</h3>
+  <input name="code" placeholder="Code, e.g. SAVE100" maxlength="30" required>
+  <select name="type" style="width:100%;padding:10px"><option value="flat">Taka off</option><option value="percent">Percent off</option></select>
+  <input name="value" type="number" min="1" step="any" placeholder="Discount" required><button>Save code</button>
+  ${Object.entries(D.global?.promos || {}).map(([c, p]) => `<p><b>${esc(c)}</b> · ${p.type === 'percent' ? esc(p.value) + '% off' : 'BDT ' + esc(p.value) + ' off'}
+    <button type="button" class="red" data-promo="${esc(c)}">Delete</button></p>`).join('')}</form>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-promo]');
+  if (b) run('deletePromo', { code: b.dataset.promo }, 'Delete ' + b.dataset.promo + '?');
+});
+// only one payment method can be active
+document.addEventListener('change', e => {
+  if (e.target.dataset.k !== 'enabled' || !e.target.checked) return;
+  document.querySelectorAll('[data-k="enabled"]').forEach(x => x.checked = x === e.target);
+});
+const row = (m = {}) => `<div class="card m">${[['name', 'Method name'], ['number', 'Number'], ['logoUrl', 'Logo image https link'], ['qrUrl', 'QR image https link'], ['instructions', 'Instructions']]
   .map(([k, p]) => `<input data-k="${k}" placeholder="${p}" value="${esc(m[k])}">`).join('')}
-  <label><input type="checkbox" data-k="enabled" style="width:auto" ${m.enabled === false ? '' : 'checked'}> Enabled</label>
+  <label>Upload logo from phone<input type="file" accept="image/*" data-logo></label>
+  <img data-preview src="${esc(m.logoUrl)}" alt="" style="max-height:60px;display:${m.logoUrl ? 'block' : 'none'}">
+  <label><input type="checkbox" data-k="enabled" style="width:auto" ${m.enabled === false ? '' : 'checked'}> Show on payment page</label>
   <button type="button" class="red" data-x="del">Remove</button></div>`;
 const texts = { title: 'Page title', subtitle: 'Subtitle', buttonText: 'Button text', logo: 'Logo https link',
   banner: 'Banner https link', support: 'Support info', footer: 'Footer' };
@@ -224,7 +262,7 @@ views.pd = () => {
   setTimeout(preview);
   return `<div class="card">Editing for:<select id="target" style="width:100%;padding:10px">${options(target)}</select></div>
   <div class="card"><h3>Payments</h3><input id="amount" type="number" placeholder="Amount (BDT)" value="${esc(p.amount)}">
-  <div id="rows">${(p.methods || [{ name: 'bKash' }, { name: 'Nagad' }, { name: 'Bangla QR' }]).map(row).join('')}</div>
+  <div id="rows">${(p.methods || [{ name: 'bKash' }, { name: 'Nagad' }, { name: 'Rocket' }, { name: 'Upay' }]).map((m, i, a) => row({ ...m, enabled: i === a.findIndex(x => x.enabled !== false) })).join('')}</div>
   <button class="alt" data-x="addrow">+ Add method</button><button data-x="savepay">Save payment</button>
   <button class="red" data-x="resetpay">Reset</button></div>
   <form class="card" id="design" onsubmit="return false"><h3>Page design</h3>
@@ -273,7 +311,7 @@ document.addEventListener('click', e => {
   if (x === 'archive') upd({ action: 'archive', archived: !c.archived });
   if (x === 'history') alert([...D.payments.filter(p => p.clientId === id).map(p => `${date(p.submittedAt)}: ${p.status} BDT ${p.amount}`),
     ...D.logs.filter(l => l.clientId === id).map(l => `${date(l.at)}: ${l.event}`)].join('\n') || 'Nothing yet');
-  if (x === 'addrow') $('#rows').insertAdjacentHTML('beforeend', row());
+  if (x === 'addrow') $('#rows').insertAdjacentHTML('beforeend', row({ enabled: false }));
   if (x === 'del') b.parentElement.remove();
   if (x === 'savepay') save('payment', { amount: $('#amount').value, methods: [...document.querySelectorAll('.m')].map(m =>
     Object.fromEntries([...m.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.type === 'checkbox' ? i.checked : i.value]))) });
@@ -442,6 +480,8 @@ render = function () {
     }
   }
 
+  const designer = views.pd;
+  views.pd = () => designer() + promoCard();
   Object.assign(tabs, { dev: 'Dev Profile' });
   pages.dev = ['👨‍💻', 'Developer Profile', 'One profile for all your apps'];
   views.dev = () => { setTimeout(fill); return '<div id="dpbox"><div class="card">Loading…</div></div>'; };
