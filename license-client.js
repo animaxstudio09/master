@@ -1,7 +1,8 @@
 (() => {
-  const s = document.currentScript, id = s.dataset.client, api = s.dataset.api;
+  const s = document.currentScript, id = s.dataset.client, api = s.dataset.api || 'https://frosty-lab-a47b.freefire368401.workers.dev';
   const store = 'lic_' + id;
   let box, shown, timer;
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const el = (tag, text, parent, css) => {
     const e = document.createElement(tag); if (text) e.textContent = text;
     if (css) e.style.cssText = css; parent?.appendChild(e); return e;
@@ -161,6 +162,29 @@
   const own = (text, fallback) => text && /[\u0980-\u09FF]/.test(text) === (lang === 'bn') ? text : fallback;
 
   const hide = () => { box?.remove(); box = shown = null; };
+  function announce(ann) {
+    let seen; try { seen = localStorage.getItem('mods_ann_seen'); } catch {}
+    if (!ann?.id || ann.id === seen) return;
+    try { localStorage.setItem('mods_ann_seen', ann.id); } catch {}
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.6)';
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>
+      .c{max-width:380px;width:100%;background:#17093A;border:1.5px solid #8b2cf5;border-radius:20px;padding:20px;color:#fff;text-align:center;font:15px/1.5 system-ui,sans-serif;box-shadow:0 0 30px #8b2cf5aa}
+      img{max-width:100%;max-height:160px;border-radius:12px;margin-bottom:10px;object-fit:cover}
+      h3{font-size:1.2em;margin-bottom:6px}p{opacity:.9;margin-bottom:14px;white-space:pre-line}
+      a,button{display:inline-block;margin:4px;padding:10px 20px;border-radius:99px;border:0;font:700 14px system-ui;text-decoration:none;cursor:pointer}
+      .go{background:linear-gradient(90deg,#7c3aed,#ec4899);color:#fff}.x{background:#ffffff22;color:#fff}</style>
+      <div class="c">
+        ${ann.imageUrl ? `<img src="${esc(ann.imageUrl)}">` : ''}
+        ${ann.title ? `<h3>${esc(ann.title)}</h3>` : ''}
+        ${ann.message ? `<p>${esc(ann.message)}</p>` : ''}
+        ${ann.buttonLink ? `<a class="go" href="${esc(ann.buttonLink)}" target="_blank" rel="noopener">${esc(ann.buttonText || 'OK')}</a>` : ''}
+        <button class="x" id="x">${ann.buttonLink ? 'Close' : esc(ann.buttonText || 'OK')}</button>
+      </div>`;
+    root.getElementById('x').onclick = () => host.remove();
+    document.body.append(host);
+  }
   function screen(kind, d) {
     const sig = kind + JSON.stringify(d || {});
     if (sig === shown) return;  // do not wipe a half-filled form
@@ -315,7 +339,7 @@
       try { localStorage.setItem(store, JSON.stringify({ allowed: d.allowed, status: d.status, at: Date.now(), until: d.left ? Date.now() + d.left : 0 })); } catch {}
       clearTimeout(timer);
       if (d.left < 3e5) timer = setTimeout(check, d.left + 1000);  // lock right when a short trial ends
-      if (d.allowed) return hide();
+      if (d.allowed) { announce(d.announcement); return hide(); }
       if (d.status === 'SUSPENDED') screen('suspended', { design: d.design });
       else if (d.payment?.status === 'PENDING') screen('pending');
       else screen('expired', d);
@@ -325,7 +349,9 @@
       if (!box) screen('offline');
     }
   }
-  const start = () => { check(); setInterval(check, 60000 * 5); };
+  const start = () => { check(); setInterval(check, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });  // back to the app: check at once
+  };
   document.body ? start() : addEventListener('DOMContentLoaded', start);
 })();
 
