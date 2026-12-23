@@ -124,6 +124,8 @@ function render() {
 }
 
 const count = (list, s) => list.filter(x => x.status === s).length;
+const unitOptions = [['second', 'Seconds'], ['minute', 'Minutes'], ['hour', 'Hours'], ['day', 'Days'], ['week', 'Weeks'], ['month', 'Months (30 days)'], ['year', 'Years'], ['lifetime', 'Lifetime']]
+  .map(([v, n]) => `<option value="${v}" ${v === 'day' ? 'selected' : ''}>${n}</option>`).join('');
 const views = {
   dash: () => '<div class="grid" style="margin-top:10px">' + [
     ['Total clients', D.clients.length], ['Active trials', count(D.clients, 'TRIAL_ACTIVE')],
@@ -135,17 +137,21 @@ const views = {
 
   clients: () => `<form class="card" id="add"><input name="name" placeholder="Client name" required>
     <input name="appName" placeholder="App name" required><input name="contact" placeholder="Contact">
-    <button>+ Add client (7-day trial)</button></form>
+    <input name="amount" type="number" min="1" step="any" value="7" placeholder="How many (not needed for Lifetime)">
+    <select name="unit" style="width:100%;padding:10px">${unitOptions}</select>
+    <button>+ Add client</button></form>
     <input id="search" placeholder="Search, then press Enter" value="${esc(q)}">` +
     D.clients.filter(c => (q || !c.archived) && (c.name + c.appName + c.id).toLowerCase().includes(q.toLowerCase())).map(c => {
       const cfg = c.paymentConfig || {}, m = cfg.methods || [];
       const get = n => m.find(x => x.name === n) || {};
       return `<div class="card"><b>${esc(c.name)}</b> — ${esc(c.appName)}<br>${esc(c.contact)}<br>
-      <span class="badge ${c.status}">${c.status.replace("_", " ")}</span> Trial ends: ${date(c.trialEndsAt)}<br>${c.id}
+      <span class="badge ${c.status}">${c.status.replace("_", " ")}</span> ${c.status === 'PAID_LIFETIME' ? 'Lifetime' : 'Trial ends: ' + date(c.trialEndsAt)}<br>${c.id}
       <button class="alt" data-act="copy" data-id="${c.id}">Copy integration code</button>
       <button class="${c.status === 'SUSPENDED' ? '' : 'red'}" data-act="sus" data-id="${c.id}"
        data-on="${c.status === 'SUSPENDED' ? '' : '1'}">${c.status === 'SUSPENDED' ? 'Restore' : 'Suspend'}</button>
-      ${['edit', 'extend', 'archive', 'history'].map((a, i) => `<button class="alt" data-x="${a}" data-id="${c.id}">${['Edit', 'Extend trial', c.archived ? 'Unarchive' : 'Archive', 'History'][i]}</button>`).join('')}</div>`;
+      ${['edit', 'archive', 'history'].map((a, i) => `<button class="alt" data-x="${a}" data-id="${c.id}">${['Edit', c.archived ? 'Unarchive' : 'Archive', 'History'][i]}</button>`).join('')}
+      <form class="time" data-id="${c.id}"><input name="amount" type="number" min="1" step="any" value="7" placeholder="How many (not needed for Lifetime)">
+    <select name="unit" style="width:100%;padding:10px">${unitOptions}</select><button>Set time from now</button></form></div>`;
     }).join(''),
 
   pay: () => D.payments.map(p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>
@@ -188,6 +194,8 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
   if (f.id === 'add') run('createClient', v);
+  if (f.className === 'time') run('updateClient', { clientId: f.dataset.id, action: 'settime', ...v },
+    `Set ${v.unit === 'lifetime' ? 'Lifetime' : v.amount + ' ' + v.unit + '(s)'} from now? This replaces the current time.`);
   if (f.id === 'tg') run('saveTelegram', { ...v, enabled: !!v.enabled });
   if (f.className === 'cfg') {
     const methods = [['bKash', v.bkash], ['Nagad', v.nagad], ['Bangla QR', '', v.qr]]
