@@ -1,7 +1,7 @@
 (() => {
   const s = document.currentScript, id = s.dataset.client, api = s.dataset.api;
   const store = 'lic_' + id;
-  let box, shown;
+  let box, shown, timer;
   const el = (tag, text, parent, css) => {
     const e = document.createElement(tag); if (text) e.textContent = text;
     if (css) e.style.cssText = css; parent?.appendChild(e); return e;
@@ -54,14 +54,16 @@
   async function check() {
     try {
       const d = await (await fetch(api + '/checkLicense?clientId=' + id)).json();
-      try { localStorage.setItem(store, JSON.stringify({ allowed: d.allowed, status: d.status, at: Date.now() })); } catch {}
+      try { localStorage.setItem(store, JSON.stringify({ allowed: d.allowed, status: d.status, at: Date.now(), until: d.left ? Date.now() + d.left : 0 })); } catch {}
+      clearTimeout(timer);
+      if (d.left < 3e5) timer = setTimeout(check, d.left + 1000);  // lock right when a short trial ends
       if (d.allowed) return hide();
       if (d.status === 'SUSPENDED') screen('LICENSE SUSPENDED', { design: d.design });
       else if (d.payment?.status === 'PENDING') screen('PENDING VERIFICATION');
       else screen('LICENSE EXPIRED', d);
     } catch {
       let c; try { c = JSON.parse(localStorage.getItem(store)); } catch {}
-      if (c?.allowed && (c.status === 'PAID_LIFETIME' || Date.now() - c.at < 864e5)) return;
+      if (c?.allowed && (c.status === 'PAID_LIFETIME' || (Date.now() - c.at < 864e5 && !(c.until && Date.now() > c.until)))) return;
       if (!box) screen('ইন্টারনেট সংযোগ দিয়ে আবার চেষ্টা করুন');
     }
   }
