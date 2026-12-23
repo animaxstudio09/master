@@ -184,7 +184,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'search') { q = e.target.value; render(); } });
 document.addEventListener('submit', e => {
-  const f = e.target; if (f.id === 'login') return;
+  const f = e.target; if (f.id === 'login' || f.id.startsWith('dp')) return;
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
   if (f.id === 'add') run('createClient', v);
@@ -312,5 +312,159 @@ render = function () {
   document.getElementById('view').insertAdjacentHTML('afterbegin',
     `<div class="hero"><i>${icon}</i><div><h2>${title}</h2><small>${sub}</small></div></div>`);
 };
+</script>
+<script type="text/plain" id="dpsrc">
+(() => {
+  const DB = 'https://mod098-default-rtdb.firebaseio.com/devProfile';
+  const tag = document.currentScript;
+  const key = tag && (tag.dataset.key || tag.dataset.client);
+  if (!key || !/^[\w-]+$/.test(key)) return;
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const get = p => fetch(`${DB}/${p}.json`).then(r => r.ok ? r.json() : null);
+  let info, sent = false;
+
+  function ping() {
+    if (sent) return;
+    sent = true;
+    let id;
+    try { id = localStorage.getItem('dp_id'); } catch (e) {}
+    if (!id) {
+      id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      try { localStorage.setItem('dp_id', id); } catch (e) {}
+    }
+    fetch(`${DB}/installs/${key}/${id}.json`, { method: 'PUT', body: '{".sv":"timestamp"}' }).catch(() => {});
+  }
+
+  // marker first, then data-target, then a ".menu" that looks like a profile menu
+  function spot() {
+    const m = document.querySelector('[data-dev-profile]');
+    if (m) return m;
+    if (tag.dataset.target) return document.querySelector(tag.dataset.target);
+    return [...document.querySelectorAll('.menu')].find(e => /log ?out|edit profile|লগ ?আউট/i.test(e.textContent));
+  }
+
+  function add() {
+    const box = spot();
+    if (!box || box.querySelector('.dp-btn')) return;
+    box.querySelectorAll('[data-v="developer"]').forEach(b => b.style.display = 'none');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dp-btn';
+    b.innerHTML = '<span class="ic" style="background:#e1f4fb;color:#0369a1">&lt;/&gt;</span>Developer Profile<span class="ch">›</span>';
+    if (!box.classList.contains('menu'))
+      b.style.cssText = 'display:flex;gap:12px;align-items:center;width:100%;padding:14px;margin:8px 0;border:1px solid #8884;border-radius:14px;background:transparent;color:inherit;font:inherit';
+    b.onclick = open;
+    box.insertBefore(b, box.querySelector('.danger'));
+    ping();
+  }
+
+  function open() {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;overflow:auto;background:#0d0b1a;color:#fff;padding:calc(env(safe-area-inset-top) + 16px) 20px 32px;text-align:center;font-family:system-ui,sans-serif';
+    const num = String(info.whatsapp || '').replace(/\D/g, '');
+    d.innerHTML = `<div style="max-width:420px;margin:auto">
+      <button data-x style="display:block;background:#fff2;color:#fff;border:0;border-radius:12px;padding:10px 16px">← Back</button>
+      ${/^https:\/\//.test(info.photo) ? `<img src="${esc(info.photo)}" alt="" style="width:136px;height:136px;border-radius:50%;object-fit:cover;border:4px solid #ffd36a;margin-top:24px">` : ''}
+      <h2 style="margin:14px 0 4px;font-size:28px">${esc(info.name)}</h2>
+      <div style="color:#ffd36a">${esc(info.title)}</div>
+      <p style="line-height:1.8;color:#ddd">${esc(info.about)}</p>
+      <ul style="list-style:none;padding:0;text-align:left">${String(info.services || '').split('\n').filter(Boolean)
+        .map(s => `<li style="padding:12px 0;border-bottom:1px solid #fff2">✅ ${esc(s)}</li>`).join('')}</ul>
+      ${num ? `<a href="https://wa.me/${num}" target="_blank" rel="noopener" style="display:block;margin-top:20px;padding:16px;border-radius:16px;background:#128c7e;color:#fff;font-weight:700;text-decoration:none">Message on WhatsApp</a>` : ''}</div>`;
+    d.querySelector('[data-x]').onclick = () => d.remove();
+    document.body.append(d);
+  }
+
+  async function start() {
+    const k = await get('keys/' + key);
+    if (!k || !k.active) return;
+    info = await get('info');
+    if (!info) return;
+    add();
+    new MutationObserver(add).observe(document.body, { childList: true, subtree: true });
+  }
+  const go = () => start().catch(e => console.warn('developer profile', e));
+  document.body ? go() : addEventListener('DOMContentLoaded', go);
+})();
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+(() => {
+  const ref = p => firebase.database().ref('devProfile/' + p);
+  const read = async p => (await ref(p).once('value')).val();
+  const WEEK = 7 * 864e5;
+  const fields = { name: 'Name', photo: 'Photo https link', title: 'Title', whatsapp: 'WhatsApp (8801XXXXXXXXX)' };
+  const first = { name: 'RONI VAI', photo: 'https://i.ibb.co.com/393jhdjN/1769292209713.jpg', title: 'Elite App Developer',
+    whatsapp: '8801600678966', about: 'আমি যেকোনো ধরনের প্রফেশনাল অ্যাপ তৈরি করতে পারি।',
+    services: 'E-Sports & Ludo Tournament App\nVideo & Anime Streaming App\nVoice AI Assistant\nChatting & Earning App\nAdvanced Calculator App\nE-Commerce & Business Apps\nAdvanced Admin Panel & Custom API' };
+  const snippet = k => `<script data-key="${k}">\n${document.getElementById('dpsrc').textContent}<\/script>`;
+
+  async function stats() {
+    const [keys, installs] = await Promise.all([read('keys'), read('installs')]);
+    const list = Object.entries(keys || {}).map(([k, v]) => {
+      const seen = Object.values((installs || {})[k] || {});
+      return { k, ...v, total: seen.length, recent: seen.filter(t => Date.now() - t < WEEK).length };
+    });
+    const sum = f => list.reduce((a, x) => a + f(x), 0);
+    return { list, apps: sum(x => x.total ? 1 : 0), total: sum(x => x.total), recent: sum(x => x.recent) };
+  }
+  const cards = s => [['Apps with Developer Profile', s.apps], ['Users who have it', s.total], ['Active in last 7 days', s.recent]]
+    .map(([t, n]) => `<div class="card">${t}<b class="n">${n}</b></div>`).join('');
+
+  async function fill() {
+    const box = document.getElementById('dpbox');
+    try {
+      const have = await read('keys') || {};
+      const miss = (D?.clients || []).filter(c => !c.archived && /^[\w-]+$/.test(c.id) && !have[c.id]);
+      if (miss.length) await ref('keys').update(Object.fromEntries(miss.map(c => [c.id, { appName: c.appName, active: true }])));
+      const [s, info] = await Promise.all([stats(), read('info')]);
+      const d = info || first;
+      box.innerHTML = `<div class="grid">${cards(s)}</div>
+        <form class="card" id="dpnew"><h3>Generate code for an app</h3><input name="appName" placeholder="App name" required><button>Generate</button></form>
+        ${s.list.map(x => `<div class="card"><b>${esc(x.appName)}</b> (${x.active ? 'On' : 'Off'})<br>Users: ${x.total}, active: ${x.recent}
+          <button class="alt" data-dp="copy" data-k="${x.k}">Copy code</button>
+          <button class="${x.active ? 'red' : ''}" data-dp="toggle" data-k="${x.k}" data-on="${x.active ? 1 : ''}">${x.active ? 'Turn off' : 'Turn on'}</button></div>`).join('')}
+        <form class="card" id="dpinfo"><h3>Profile details</h3>
+        ${Object.entries(fields).map(([k, p]) => `<input name="${k}" placeholder="${p}" value="${esc(d[k])}">`).join('')}
+        <textarea name="about" rows="3" style="width:100%">${esc(d.about)}</textarea>
+        <textarea name="services" rows="7" style="width:100%">${esc(d.services)}</textarea>
+        <button>Save for all apps</button>${info ? '' : '<p>Not saved yet. Press Save once.</p>'}</form>`;
+    } catch (e) {
+      box.innerHTML = `<div class="card">Could not load: ${esc(e.message)}<br>Add the database rules with this admin UID:<br><b>${esc(auth.currentUser.uid)}</b></div>`;
+    }
+  }
+
+  Object.assign(tabs, { dev: 'Dev Profile' });
+  pages.dev = ['👨‍💻', 'Developer Profile', 'One profile for all your apps'];
+  views.dev = () => { setTimeout(fill); return '<div id="dpbox"><div class="card">Loading…</div></div>'; };
+  const dash = views.dash;
+  views.dash = () => {
+    setTimeout(async () => {
+      try { const s = await stats(); document.querySelector('#view .grid')?.insertAdjacentHTML('beforeend', cards(s)); } catch (e) { console.warn(e); }
+    });
+    return dash();
+  };
+
+  const copy = t => navigator.clipboard.writeText(t).then(() => alert('Copied'), () => prompt('Copy this', t));
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-dp]'); if (!b) return;
+    const { dp, k, on } = b.dataset;
+    if (dp === 'copy') copy(snippet(k));
+    if (dp === 'toggle') try { await ref('keys/' + k + '/active').set(!on); fill(); } catch (x) { alert(x.message); }
+  });
+  document.addEventListener('submit', async e => {
+    const f = e.target; if (f.id !== 'dpnew' && f.id !== 'dpinfo') return;
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(f));
+    try {
+      if (f.id === 'dpinfo') { await ref('info').set(v); alert('Saved'); }
+      else {
+        const k = 'dp_' + [...crypto.getRandomValues(new Uint8Array(10))].map(n => n.toString(36).padStart(2, '0')).join('');
+        await ref('keys/' + k).set({ appName: v.appName, active: true });
+      }
+      fill();
+    } catch (x) { alert(x.message); }
+  });
+})();
 </script>
 </body></html>
