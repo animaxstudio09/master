@@ -121,7 +121,7 @@ async function run(name, data, ask) {
   catch (x) { alert(x.message); }
 }
 
-const tabs = { dash: 'Home', clients: 'Clients', pay: 'Payments', tg: 'Telegram', logs: 'Logs' };
+const tabs = { dash: 'Home', clients: 'Clients', pay: 'Verify', tg: 'Telegram', logs: 'Logs' };
 function render() {
   $('#nav').innerHTML = Object.entries(tabs).map(([k, v]) =>
     `<button class="${k === tab ? '' : 'alt'}" data-tab="${k}">${v}</button>`).join('') +
@@ -231,7 +231,7 @@ document.addEventListener('submit', e => {
 </script>
 <script>
 let target = 'global', wide = false;
-Object.assign(tabs, { pd: 'Designer', admin: 'Admins' });
+Object.assign(tabs, { admin: 'Admins' });
 const src = id => id === 'global' ? D.global : D.clients.find(c => c.id === id) || {};
 const options = sel => [['global', 'Global (default for all)'], ...D.clients.map(c => [c.id, c.name + ' — ' + c.appName])]
   .map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -254,23 +254,23 @@ document.addEventListener('change', e => {
   img.onerror = () => alert('Could not open this picture');
   img.src = url;
 });
-// in-app popup and win-back offer, on the Designer tab
-const announceCard = () => { const a = src(target).announcement || {};
-  return `<form class="card" id="ann"><h3>In-app announcement (popup)</h3>
+// each is its own single-purpose tab
+views.announce = () => { const a = src(target).announcement || {};
+  return targetPicker() + `<form class="card" id="ann"><h3>In-app announcement (popup)</h3>
   <input name="title" placeholder="Title" value="${esc(a.title)}">
   <textarea name="message" rows="3" placeholder="Message" style="width:100%">${esc(a.message)}</textarea>
   <input name="imageUrl" placeholder="Image https link (optional)" value="${esc(a.imageUrl)}">
   <input name="buttonText" placeholder="Button text (optional)" value="${esc(a.buttonText)}">
   <input name="buttonLink" placeholder="Button https link (optional)" value="${esc(a.buttonLink)}">
   <button>Save &amp; show</button><button type="button" class="red" data-x="clearann">Clear</button></form>`; };
-const winbackCard = () => { const w = D.global?.winback || {};
+views.winback = () => { const w = D.global?.winback || {};
   return `<form class="card" id="winback"><h3>Win-back offer</h3>
   <label><input type="checkbox" name="enabled" style="width:auto" ${w.enabled ? 'checked' : ''}> Enabled</label>
   <input name="days" type="number" min="1" value="${w.days || 3}" placeholder="Days after expiry, unpaid">
   <input name="percent" type="number" min="1" max="90" value="${w.percent || 20}" placeholder="Discount %">
   <button>Save</button></form>`; };
-// promo codes, on the Designer tab
-const promoCard = () => `<form class="card" id="promo"><h3>Promo codes</h3>
+// each is its own single-purpose tab
+views.promo = () => `<form class="card" id="promo"><h3>Promo codes</h3>
   <input name="code" placeholder="Code, e.g. SAVE100" maxlength="30" required>
   <select name="type" style="width:100%;padding:10px"><option value="flat">Taka off</option><option value="percent">Percent off</option></select>
   <input name="value" type="number" min="1" step="any" placeholder="Discount" required><button>Save code</button>
@@ -296,15 +296,18 @@ const texts = { title: 'Page title', subtitle: 'Subtitle', buttonText: 'Button t
   banner: 'Banner https link', support: 'Support info', footer: 'Footer' };
 const base = { bg: '#0f1220', bg2: '#1d2340', text: '#ffffff', button: '#5b6cff', fontSize: 16, radius: 8, font: 'system-ui' };
 
-views.pd = () => {
-  const s = src(target), p = s.paymentConfig || {}, d = { ...base, ...s.design };
-  setTimeout(preview);
-  return `<div class="card">Editing for:<select id="target" style="width:100%;padding:10px">${options(target)}</select></div>
-  <div class="card"><h3>Payments</h3><input id="amount" type="number" placeholder="Amount (BDT)" value="${esc(p.amount)}">
+const targetPicker = () => `<div class="card">Editing for:<select id="target" style="width:100%;padding:10px">${options(target)}</select></div>`;
+views.paysetup = () => {
+  const p = src(target).paymentConfig || {};
+  return targetPicker() + `<div class="card"><h3>Payments</h3><input id="amount" type="number" placeholder="Amount (BDT)" value="${esc(p.amount)}">
   <div id="rows">${(p.methods || [{ name: 'bKash' }, { name: 'Nagad' }, { name: 'Rocket' }, { name: 'Upay' }]).map((m, i, a) => row({ ...m, enabled: i === a.findIndex(x => x.enabled !== false) })).join('')}</div>
   <button class="alt" data-x="addrow">+ Add method</button><button data-x="savepay">Save payment</button>
-  <button class="red" data-x="resetpay">Reset</button></div>
-  <form class="card" id="design" onsubmit="return false"><h3>Page design</h3>
+  <button class="red" data-x="resetpay">Reset</button></div>`;
+};
+views.design = () => {
+  const d = { ...base, ...src(target).design };
+  setTimeout(preview);
+  return targetPicker() + `<form class="card" id="design" onsubmit="return false"><h3>Page design</h3>
   Copy design from:<select id="copyfrom" style="width:100%"><option value="">—</option>${options()}</select>
   ${Object.entries(texts).map(([k, t]) => `<input name="${k}" placeholder="${t}" value="${esc(d[k])}">`).join('')}
   ${['bg', 'bg2', 'text', 'button'].map((k, i) => `<label>${['Background', 'Gradient', 'Text', 'Button'][i]}<input type="color" name="${k}" value="${esc(d[k])}"></label>`).join('')}
@@ -383,10 +386,14 @@ auth.onAuthStateChanged(() => setTimeout(() => document.getElementById('splash')
 const pages = {
   dash: ['📊', 'Dashboard', 'Your business at a glance'],
   clients: ['👥', 'Clients', 'Licenses, trials and access'],
-  pay: ['💳', 'Payments', 'Verify before you approve'],
+  pay: ['💳', 'Verify Payments', 'Check and approve or reject'],
   tg: ['✈️', 'Telegram', 'Payment notifications'],
   logs: ['🧾', 'Activity', 'Latest admin actions'],
-  pd: ['🎨', 'Designer', 'Payment methods and page style'],
+  design: ['🎨', 'Page Design', 'Colors, logo and branding'],
+  paysetup: ['💰', 'Pay Setup', 'Amount and payment methods'],
+  promo: ['🏷️', 'Promo Codes', 'Discount codes for clients'],
+  announce: ['📣', 'Announcement', 'One popup shown inside the app'],
+  winback: ['🔁', 'Win-back', 'Auto discount after an unpaid trial'],
   admin: ['🛡️', 'Admins', 'Who can open this panel']
 };
 const baseRender = render;
@@ -784,9 +791,7 @@ class _TileState extends State<DeveloperProfileTile> {
     }
   }
 
-  const designer = views.pd;
-  views.pd = () => designer() + promoCard() + announceCard() + winbackCard();
-  Object.assign(tabs, { dev: 'Dev Profile' });
+  Object.assign(tabs, { design: 'Design', paysetup: 'Pay Setup', promo: 'Promo', announce: 'Announce', winback: 'Win-back', dev: 'Dev Profile' });
   pages.dev = ['👨‍💻', 'Developer Profile', 'One profile for all your apps'];
   views.dev = () => { setTimeout(fill); return '<div id="dpbox"><div class="card">Loading…</div></div>'; };
   const dash = views.dash;
