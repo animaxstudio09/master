@@ -5,7 +5,7 @@ const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-let ENV, cached = { exp: 0, token: '' }; 
+let ENV, cached = { exp: 0, token: '' };
 
 async function accessToken() {
   if (Date.now() < cached.exp && cached.token) return cached.token;
