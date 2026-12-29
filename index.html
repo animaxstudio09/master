@@ -37,7 +37,7 @@ b.n{display:block;font-size:32px;font-weight:800;color:#fff}
 #nav{position:fixed;left:10px;right:10px;bottom:10px;z-index:10;display:flex;gap:6px;overflow-x:auto;max-width:740px;margin:auto;padding:8px;border-radius:24px;background:#111325ee;border:1px solid var(--line);backdrop-filter:blur(18px)}
 #nav button{width:auto;min-width:74px;margin:0;font-size:12px;white-space:nowrap;box-shadow:none}
 #nav button:before{display:block;font-size:19px}
-[data-tab=dash]:before{content:"\2302"}[data-tab=clients]:before{content:"\265F"}[data-tab=pay]:before{content:"\0024"}[data-tab=tg]:before{content:"\2708"}[data-tab=logs]:before{content:"\2630"}[data-tab=pd]:before{content:"\270E"}[data-tab=admin]:before{content:"\2605"}[data-act=refresh]:before{content:"\21BB"}[data-act=out]:before{content:"\23FB"}
+[data-tab=dash]:before{content:"\2302"}[data-tab=clients]:before{content:"\265F"}[data-tab=pay]:before{content:"\0024"}[data-tab=tg]:before{content:"\2708"}[data-tab=logs]:before{content:"\2630"}[data-tab=pd]:before{content:"\270E"}[data-tab=admin]:before{content:"\2605"}[data-act=refresh]:before{content:"\21BB"}[data-act=out]:before{content:"\21AA"}[data-tab=lic]:before{content:"\2726"}
 .badge{display:inline-block;padding:2px 11px;border-radius:99px;font-size:12px;font-weight:800;background:#ffffff1c}
 .PAID_LIFETIME,.APPROVED{background:#1fd18a2e;color:#4dffb4}.TRIAL_ACTIVE{background:#2fd6ff2e;color:#7ee6ff}
 .PENDING,.PROCESSING,.TRIAL_EXPIRED{background:#ffc14d2e;color:#ffd27a}.SUSPENDED,.REJECTED{background:#ff4d6d2e;color:#ff8ca2}
@@ -50,7 +50,7 @@ b.n{display:block;font-size:32px;font-weight:800;color:#fff}
 #app{--a:#7c5cff;--b:#2fd6ff}
 #app[data-page=clients]{--a:#00b894;--b:#55efc4}#app[data-page=pay]{--a:#f0932b;--b:#ffd166}
 #app[data-page=tg]{--a:#0984e3;--b:#48dbfb}#app[data-page=logs]{--a:#636e9b;--b:#a29bfe}
-#app[data-page=pd]{--a:#e84393;--b:#fd9a9a}#app[data-page=admin]{--a:#d63031;--b:#ff9f43}
+#app[data-page=lic]{--a:#8b5cf6;--b:#d946ef}#app[data-page=pd]{--a:#e84393;--b:#fd9a9a}#app[data-page=admin]{--a:#d63031;--b:#ff9f43}
 #view button:not(.alt):not(.red){background:linear-gradient(120deg,var(--a),var(--b));text-shadow:0 1px 3px #0007}
 #view .card{border-top:2px solid var(--a)}
 #nav button:not(.alt){background:linear-gradient(135deg,var(--a),var(--b));transform:translateY(-3px)}
@@ -824,18 +824,26 @@ class _TileState extends State<DeveloperProfileTile> {
   });
 })();
 </script>
-<details style="margin:16px;padding:14px;border:1px solid #7c3aed;border-radius:14px;background:#17093a;color:#fff">
-<summary>License tools: price, devices, time left</summary>
+<div id="ltBox" class="card" hidden>
 <form id="lt" style="display:grid;gap:8px;margin-top:10px">
 <input name="annual" type="number" step="any" placeholder="1 year price (BDT)" required>
 <input name="lifetime" type="number" step="any" placeholder="Lifetime price (BDT)">
 <input name="min" type="number" placeholder="Minimum days (30)"><input name="max" type="number" placeholder="Maximum days (365)">
 <input name="text" placeholder="Contact button text"><input name="url" type="url" placeholder="Contact link (https://)">
-<button>Save</button></form><div id="ltList"></div></details>
+<button>Save</button></form><div id="ltList"></div></div>
 <script>
 (() => {
   const form = document.getElementById('lt'), list = document.getElementById('ltList');
   let filled = false, sig = '';
+  const box = document.getElementById('ltBox');
+  tabs.lic = 'License';
+  pages.lic = ['🔑', 'License Tools', 'Price, devices and time left'];
+  views.lic = () => '';
+  const prevRender = render;
+  render = function () {
+    prevRender();
+    if (tab === 'lic') { box.hidden = false; document.getElementById('view').append(box); }
+  };
   const act = async (name, data) => { try { await call(name, data); D = await call('getOverview'); render(); alert('Done'); } catch (e) { alert(e.message); } };
   form.onsubmit = e => { e.preventDefault(); act('saveLicenseSettings', Object.fromEntries(new FormData(form))); };
   const left = c => c.status === 'SUSPENDED' ? 'Suspended' : c.status === 'PAID_LIFETIME' ? 'Lifetime' : (s => s <= 0 ? 'Expired' : `${s / 86400 | 0}d ${s / 3600 % 24 | 0}h ${s / 60 % 60 | 0}m ${s % 60}s`)(Math.floor((c.trialEndsAt - Date.now()) / 1000));
