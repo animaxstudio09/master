@@ -1,7 +1,11 @@
 (() => {
-  const s = document.currentScript, id = s.dataset.client, api = s.dataset.api || 'https://frosty-lab-a47b.freefire368401.workers.dev';
+  const s = document.currentScript, id = s.dataset.app || s.dataset.client, api = s.dataset.api || 'https://frosty-lab-a47b.freefire368401.workers.dev';
   const store = 'lic_' + id;
-  let box, shown, timer;
+  let box, shown, timer, dev = '';
+  try {
+    dev = localStorage.getItem('lic_dev') || [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('lic_dev', dev);
+  } catch {}
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const el = (tag, text, parent, css) => {
     const e = document.createElement(tag); if (text) e.textContent = text;
@@ -133,6 +137,7 @@
       expired: ['🔒', 'LICENSE <em>EXPIRED</em>', 'Send money to the number below to renew your license.', 'Please contact the developer to unlock this app.'],
       pending: ['⏳', 'Verifying Payment', 'We have received your details. The app will open automatically once verified.'],
       suspended: ['⛔', 'License Suspended', 'Please contact the developer.'],
+      device: ['📵', 'Other Device', 'This license is registered to another phone. Contact the developer.'],
       offline: ['📡', 'No Connection', 'Turn on your internet and try again.'],
       due: 'Amount to pay', s1: 'Choose a method and send money', s2: 'Submit your payment details',
       pick: 'Select Payment Method', wallet: 'Mobile Banking', feats: ['Instant<br>Access', 'Secure<br>Payment', '24/7<br>Support'],
@@ -146,6 +151,7 @@
       expired: ['🔒', 'লাইসেন্সের মেয়াদ শেষ', 'অ্যাপটি চালু করতে নিচের নিয়মে পেমেন্ট করুন।', 'অ্যাপটি চালু করতে ডেভেলপারের সাথে যোগাযোগ করুন।'],
       pending: ['⏳', 'পেমেন্ট যাচাই হচ্ছে', 'আপনার তথ্য জমা হয়েছে। যাচাই হলে অ্যাপ নিজে থেকেই চালু হবে।'],
       suspended: ['⛔', 'লাইসেন্স স্থগিত', 'ডেভেলপারের সাথে যোগাযোগ করুন।'],
+      device: ['📵', 'অন্য ডিভাইস', 'এই লাইসেন্স অন্য ফোনে রেজিস্টার করা। ডেভেলপারের সাথে যোগাযোগ করুন।'],
       offline: ['📡', 'ইন্টারনেট সংযোগ নেই', 'ইন্টারনেট চালু করে আবার চেষ্টা করুন।'],
       due: 'পরিশোধ করতে হবে', s1: 'মাধ্যম বেছে টাকা পাঠান', s2: 'পেমেন্টের তথ্য জমা দিন',
       pick: 'পেমেন্ট মাধ্যম', wallet: 'মোবাইল ব্যাংকিং', feats: ['দ্রুত<br>চালু', 'নিরাপদ<br>পেমেন্ট', '২৪/৭<br>সাপোর্ট'],
@@ -251,8 +257,13 @@
     }
     const fallback = kind === 'expired' && !cfg ? noPay : msg;
     add('p', '', kind === 'expired' ? own(t.subtitle, fallback) : fallback, info);
+    if (d?.contact) {
+      const a = add('a', '', '🎧 ' + d.contact.text + ' ↗', wrap);
+      a.href = d.contact.url; a.target = '_blank'; a.rel = 'noopener';
+      a.style.cssText = 'align-self:center;margin:2px 0 12px;padding:8px 18px;border-radius:12px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#fff;font-weight:800;text-decoration:none;box-shadow:0 0 14px #a855f7';
+    }
     if (kind === 'expired' && d?.payment?.status === 'REJECTED') add('div', 'bad', L.rejected + d.payment.reason, wrap);
-    if (cfg) payForm(cfg, t, wrap, add, markup, L);
+    if (cfg) payForm(cfg, d.pricing, t, wrap, add, markup, L);
     else if (kind !== 'suspended') {
       const b = add('button', 'main', L.retry, wrap);
       b.onclick = () => { b.disabled = true; check().finally(() => b.disabled = false); };
@@ -261,7 +272,7 @@
     if (t.support) add('p', 'foot', t.support, wrap);
     add('p', 'foot', t.footer || 'Made by Mods Pro', wrap);
   }
-  function payForm(cfg, t, wrap, add, markup, L) {
+  function payForm(cfg, pr, t, wrap, add, markup, L) {
     const m = cfg.methods[0];  // only the method selected in the master panel
     const color = [[/bkash|বিকাশ/i, '#e2136e'], [/nagad|নগদ/i, '#f6821f'], [/rocket|রকেট/i, '#9b36a8'], [/upay|উপায়/i, '#1565d8']]
       .find(([re]) => re.test(m.name))?.[1] || '#8b5cf6';
@@ -286,27 +297,42 @@
       const field = markup('field', ICON[n], form);
       const i = add('input', '', '', field); i.name = n; i.placeholder = L[n]; i.setAttribute('aria-label', L[n]); i.inputMode = mode; i.required = true;
     });
+    let days, life;
+    if (pr) {
+      const f = markup('field', ICON.note, form);
+      days = add('input', '', '', f); days.name = 'days'; days.type = 'number'; days.min = pr.min; days.max = pr.max;
+      days.value = Math.min(pr.max, Math.max(pr.min, 30)); days.setAttribute('aria-label', 'Days'); add('span', '', 'days', f);
+      if (pr.lifetime > 0) {
+        const l = add('label', '', '', form); life = add('input', '', '', l); life.type = 'checkbox'; life.name = 'lifetime';
+        add('span', '', ' Lifetime (৳' + pr.lifetime + ')', l); l.style.cssText = 'display:block;margin-bottom:7px';
+      }
+    }
+    const base = () => !pr ? Number(cfg.amount) : life?.checked ? pr.lifetime : Math.round(pr.annual * (Number(days.value) || 0) * 100 / 365) / 100;
     const line = markup('field', ICON.ticket, form);
     const code = add('input', '', '', line); code.name = 'promo'; code.placeholder = L.promo; code.setAttribute('aria-label', L.promo); code.maxLength = 30;
     const apply = add('button', 'apply', L.apply, line); apply.type = 'button';
     const result = add('div', '', '', form), top = wrap.querySelector('.price b');
     const show = () => {
       result.textContent = ''; result.className = deal ? 'deal' : '';
-      top.textContent = 'BDT ' + (deal ? deal.final : cfg.amount);
+      top.textContent = 'BDT ' + (deal ? deal.final : base());
       if (!deal) return;
       add('s', '', '৳' + deal.price, result); add('span', '', '→', result); add('b', '', '৳' + deal.final, result);
       add('em', '', `${L.saved} ৳${deal.discount}`, result);
     };
-    if (deal && deal.price !== Number(cfg.amount)) deal = null;
+    if (deal && deal.price !== base()) deal = null;
     if (deal) code.value = deal.code;
     show();
+    if (pr) {
+      days.oninput = () => { deal = null; show(); };
+      if (life) life.onchange = () => { days.disabled = life.checked; deal = null; show(); };
+    }
     code.oninput = () => { deal = null; show(); };
     apply.onclick = async () => {
       if (!code.value.trim()) return;
       apply.disabled = true;
       try {
         const r = await fetch(api + '/applyPromo', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ clientId: id, code: code.value }) });
+          body: JSON.stringify({ clientId: id, code: code.value, days: days?.value, lifetime: life?.checked }) });
         const j = await r.json();
         if (!r.ok) throw new Error(r.status === 429 ? j.error : L.bad);
         deal = j; code.value = j.code; show();
@@ -326,7 +352,7 @@
       btn.disabled = true;
       try {
         const r = await fetch(api + '/submitPayment', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ clientId: id, ...Object.fromEntries(new FormData(form)) }) });
+          body: JSON.stringify({ clientId: id, device: dev, ...Object.fromEntries(new FormData(form)) }) });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error);
         check();
@@ -335,21 +361,22 @@
   }
   async function check() {
     try {
-      const d = await (await fetch(api + '/checkLicense?clientId=' + id)).json();
+      const d = await (await fetch(api + '/checkLicense?clientId=' + id + '&device=' + dev)).json();
       try { localStorage.setItem(store, JSON.stringify({ allowed: d.allowed, status: d.status, at: Date.now(), until: d.left ? Date.now() + d.left : 0 })); } catch {}
       clearTimeout(timer);
       if (d.left < 3e5) timer = setTimeout(check, d.left + 1000);  // lock right when a short trial ends
       if (d.allowed) { announce(d.announcement); return hide(); }
       if (d.status === 'SUSPENDED') screen('suspended', { design: d.design });
+      else if (d.status === 'DEVICE_BLOCKED') screen('device');
       else if (d.payment?.status === 'PENDING') screen('pending');
       else screen('expired', d);
     } catch {
       let c; try { c = JSON.parse(localStorage.getItem(store)); } catch {}
-      if (c?.allowed && (c.status === 'PAID_LIFETIME' || (Date.now() - c.at < 864e5 && !(c.until && Date.now() > c.until)))) return;
+      if (c?.allowed && Date.now() - c.at < 864e5 && !(c.until && Date.now() > c.until)) return;
       if (!box) screen('offline');
     }
   }
-  const start = () => { check(); setInterval(check, 60000);
+  const start = () => { check(); setInterval(check, 300000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });  // back to the app: check at once
   };
   document.body ? start() : addEventListener('DOMContentLoaded', start);
@@ -359,7 +386,7 @@
 ;(() => {
   const DB = 'https://mod098-default-rtdb.firebaseio.com/devProfile';
   const tag = document.currentScript;
-  const key = tag && (tag.dataset.key || tag.dataset.client);
+  const key = tag && (tag.dataset.key || tag.dataset.app || tag.dataset.client);
   if (!key || !/^[\w-]+$/.test(key)) return;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const get = p => fetch(`${DB}/${p}.json`).then(r => r.ok ? r.json() : null);
