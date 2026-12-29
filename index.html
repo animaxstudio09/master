@@ -204,7 +204,7 @@ document.addEventListener('click', async e => {
   if (act === 'off') run('saveTelegram', { disconnect: true }, 'Disconnect the bot?');
   if (act === 'test') { const r = await run('testTelegram'); if (r) alert(r.result); }
   if (act === 'copy') {
-    const code = `<script src="${new URL('license-client.js', location.href)}" data-client="${id}"><\/script>`;
+    const code = `<script src="${new URL('license-client.js', location.href)}" data-app="${id}"><\/script>`;
     navigator.clipboard.writeText(code).then(() => alert('Copied'), () => prompt('Copy this', code));
   }
 });
@@ -822,6 +822,38 @@ class _TileState extends State<DeveloperProfileTile> {
       fill();
     } catch (x) { alert(x.message); }
   });
+})();
+</script>
+<details style="margin:16px;padding:14px;border:1px solid #7c3aed;border-radius:14px;background:#17093a;color:#fff">
+<summary>License tools: price, devices, time left</summary>
+<form id="lt" style="display:grid;gap:8px;margin-top:10px">
+<input name="annual" type="number" step="any" placeholder="1 year price (BDT)" required>
+<input name="lifetime" type="number" step="any" placeholder="Lifetime price (BDT)">
+<input name="min" type="number" placeholder="Minimum days (30)"><input name="max" type="number" placeholder="Maximum days (365)">
+<input name="text" placeholder="Contact button text"><input name="url" type="url" placeholder="Contact link (https://)">
+<button>Save</button></form><div id="ltList"></div></details>
+<script>
+(() => {
+  const form = document.getElementById('lt'), list = document.getElementById('ltList');
+  let filled = false, sig = '';
+  const act = async (name, data) => { try { await call(name, data); D = await call('getOverview'); render(); alert('Done'); } catch (e) { alert(e.message); } };
+  form.onsubmit = e => { e.preventDefault(); act('saveLicenseSettings', Object.fromEntries(new FormData(form))); };
+  const left = c => c.status === 'SUSPENDED' ? 'Suspended' : c.status === 'PAID_LIFETIME' ? 'Lifetime' : (s => s <= 0 ? 'Expired' : `${s / 86400 | 0}d ${s / 3600 % 24 | 0}h ${s / 60 % 60 | 0}m ${s % 60}s`)(Math.floor((c.trialEndsAt - Date.now()) / 1000));
+  setInterval(() => {
+    if (typeof D === 'undefined' || !D?.clients) return;
+    if (!filled) { filled = true; const v = { ...D.global.pricing, ...D.global.contact }; for (const i of form.querySelectorAll('input')) i.value = v[i.name] ?? ''; }
+    const next = JSON.stringify(D.clients.map(c => [c.id, c.deviceLock, c.deviceBound]));
+    if (next !== sig) {
+      sig = next; list.textContent = '';
+      for (const c of D.clients) {
+        const row = list.appendChild(document.createElement('p')); row.dataset.id = c.id;
+        row.append(`${c.name} (${c.appName}) · ${c.deviceBound ? 'device registered' : 'no device'} · `, document.createElement('b'), ' ');
+        const btn = (t, data) => { const b = row.appendChild(document.createElement('button')); b.textContent = t; b.onclick = () => confirm(t + '?') && act('deviceControl', { clientId: c.id, ...data }); };
+        btn('Reset device', {}); btn(c.deviceLock ? 'Turn lock off' : 'Turn lock on', { lock: !c.deviceLock });
+      }
+    }
+    for (const row of list.children) { const c = D.clients.find(x => x.id === row.dataset.id); if (c) row.querySelector('b').textContent = left(c); }
+  }, 1000);
 })();
 </script>
 </body></html>
