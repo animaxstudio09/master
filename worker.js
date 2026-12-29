@@ -556,7 +556,7 @@ async function checkLicense(id, device) {
     const hash = device && await sha(device);
     // atomic: only the first device can claim an empty slot
     const ok = hash && (await tx(`clients/${id}/device`, v => !v || v.hash === hash ? { hash, at: v?.at || Date.now() } : undefined)).ok;
-    if (!ok) return { allowed: false, status: 'DEVICE_BLOCKED' };
+    if (!ok) return { allowed: false, status: 'DEVICE_BLOCKED', contact: await read('systemSettings/contact') };
   }
   const g = (await read('systemSettings')) || {};
   const out = { allowed, status, payment: c.lastPayment || null, announcement: c.announcement || g.announcement || null };
