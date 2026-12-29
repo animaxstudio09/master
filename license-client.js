@@ -394,7 +394,7 @@
       if (d.left < 3e5) timer = setTimeout(check, d.left + 1000);  // lock right when a short trial ends
       if (d.allowed) { announce(d.announcement); return hide(); }
       if (d.status === 'SUSPENDED') screen('suspended', { design: d.design });
-      else if (d.status === 'DEVICE_BLOCKED') screen('device');
+      else if (d.status === 'DEVICE_BLOCKED') screen('device', { contact: d.contact });
       else if (d.payment?.status === 'PENDING') screen('pending');
       else screen('expired', d);
     } catch {
