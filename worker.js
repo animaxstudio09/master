@@ -89,7 +89,10 @@ class Fail extends Error {
 }
 const fail = (m, s = 400) => { throw new Fail(m, s); };
 const clean = (v, n = 100) => String(v ?? '').trim().slice(0, n);
-const validId = id => /^(CL|PAY)-[A-F0-9]{16}$/.test(id);
+// Opaque client IDs look like a random analytics/tracking string, not a license
+// key — old "CL-XXXXXXXXXXXXXXXX" IDs already given out keep working.
+const validId = id => /^(CL|PAY)-[A-F0-9]{16}$/.test(id) || /^[a-f0-9]{24}$/.test(id);
+const newOpaqueId = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
 const newId = p => p + '-' + [...crypto.getRandomValues(new Uint8Array(8))]
   .map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
@@ -116,9 +119,23 @@ const picture = v => typeof v === 'string' && v.length < 80000 && /^data:image\/
 const promoCode = v => clean(v, 30).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // The server alone decides the discounted price
-async function quote(client, raw, clientId) {
+const sha = async s => b64url(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const pricing = async () => (await read('systemSettings/pricing')) || {};
+// null keeps the old behaviour (fixed amount, lifetime) until an annual price is saved
+function planFor(pr, b) {
+  if (!(pr.annual > 0)) return null;
+  if (b.lifetime === true || b.lifetime === 'on') {
+    if (!(pr.lifetime > 0)) fail('Lifetime is not for sale');
+    return { lifetime: true, price: pr.lifetime };
+  }
+  const days = Number(b.days);
+  if (!Number.isInteger(days) || days < pr.min || days > pr.max) fail(`Days must be ${pr.min}-${pr.max}`);
+  return { days, price: Math.round(pr.annual * days * 100 / 365) / 100 };
+}
+
+async function quote(client, raw, clientId, plan) {
   const code = promoCode(raw);
-  const price = Number((client.paymentConfig || await read('systemSettings/paymentConfig'))?.amount) || 0;
+  const price = plan?.price || Number((client.paymentConfig || await read('systemSettings/paymentConfig'))?.amount) || 0;
   if (!code) return { code: '', price, discount: 0, final: price };
   const p = await read('systemSettings/promos/' + code);
   if (!p || !price || (p.client && p.client !== clientId)) fail('Invalid promo code');
@@ -307,15 +324,29 @@ const admin = {
   async createClient(d, uid) {
     const name = clean(d.name), appName = clean(d.appName);
     if (!name || !appName) fail('Name and app name are required');
-    const id = newId('CL'), now = Date.now();
+    const id = newOpaqueId(), now = Date.now();
     await write('clients/' + id, {
       profile: { name, contact: clean(d.contact), appName, createdAt: now },
-      license: { trialStartedAt: now, ...period(d), suspended: false }
+      license: { deviceLock: true, trialStartedAt: now, ...period(d), suspended: false }
     });
     // Developer Profile list
     await write('devProfile/keys/' + id, { appName, active: true });
     await log('CLIENT_CREATED', uid, id);
     return { clientId: id };
+  },
+  async deviceControl(d, uid) {
+    await getClient(d.clientId);
+    if (typeof d.lock === 'boolean') await write(`clients/${d.clientId}/license/deviceLock`, d.lock);
+    else await write(`clients/${d.clientId}/device`, null);
+    await log(d.lock === undefined ? 'DEVICE_RESET' : 'DEVICE_LOCK_' + d.lock, uid, d.clientId);
+    return { ok: true };
+  },
+  async saveLicenseSettings(d, uid) {
+    const n = v => Math.max(0, Number(v) || 0), min = Math.max(1, Math.floor(n(d.min)) || 30);
+    await write('systemSettings/pricing', { annual: n(d.annual), lifetime: n(d.lifetime), min, max: Math.max(min, Math.floor(n(d.max)) || 365) });
+    await write('systemSettings/contact', https(d.url) ? { url: https(d.url), text: clean(d.text, 30) || 'Contact Developer' } : null);
+    await log('LICENSE_SETTINGS_SAVED', uid);
+    return { ok: true };
   },
   async setSuspended(d, uid) {
     await getClient(d.clientId);
@@ -423,6 +454,8 @@ const admin = {
       await tx(trx, v => v === id ? null : undefined);
     }
     const status = approve ? 'APPROVED' : 'REJECTED';
+    const days = p.plan?.days;
+    if (approve && days) await tx(`clients/${p.clientId}/license/trialEndsAt`, v => Math.max(Date.now(), Number(v) || 0) + days * 864e5);
     await patch({
       [`paymentRequests/${id}/status`]: status,
       [`paymentRequests/${id}/decidedBy`]: uid,
@@ -430,7 +463,7 @@ const admin = {
       [`paymentRequests/${id}/reason`]: reason || null,
       [`clients/${p.clientId}/pendingPayment`]: null,
       [`clients/${p.clientId}/lastPayment`]: { id, status, reason: reason || null },
-      ...(approve && { [`clients/${p.clientId}/license/lifetime`]: true })
+      ...(approve && !days && { [`clients/${p.clientId}/license/lifetime`]: true })
     });
     await log('PAYMENT_' + status, uid, p.clientId, id);
     return { status };
@@ -487,6 +520,8 @@ const admin = {
         id,
         ...(c?.profile || {}),
         status: statusOf(c?.license),
+        deviceLock: !!c?.license?.deviceLock,
+        deviceBound: !!c?.device,
         trialEndsAt: c?.license?.trialEndsAt,
         paymentConfig: c?.paymentConfig || null,
         design: c?.design || null
@@ -512,14 +547,23 @@ async function maybeWinback(id, c, g) {
   await notify(`MODS PRO — WIN-BACK OFFER SENT\nClient: ${c.profile?.name || ''}\nApp: ${c.profile?.appName || ''}\nCode: ${code} (${w.percent}% off)`);
 }
 
-async function checkLicense(id) {
+async function checkLicense(id, device) {
   const c = validId(id) && await read('clients/' + id);
   if (!c) return { allowed: false, status: 'UNKNOWN' };
   const status = statusOf(c.license);
-  const allowed = status === 'TRIAL_ACTIVE' || status === 'PAID_LIFETIME';
+  let allowed = status === 'TRIAL_ACTIVE' || status === 'PAID_LIFETIME';
+  if (allowed && c.license.deviceLock) {
+    const hash = device && await sha(device);
+    // atomic: only the first device can claim an empty slot
+    const ok = hash && (await tx(`clients/${id}/device`, v => !v || v.hash === hash ? { hash, at: v?.at || Date.now() } : undefined)).ok;
+    if (!ok) return { allowed: false, status: 'DEVICE_BLOCKED' };
+  }
   const g = (await read('systemSettings')) || {};
   const out = { allowed, status, payment: c.lastPayment || null, announcement: c.announcement || g.announcement || null };
   if (!allowed) {
+    const pr = await pricing();
+    if (pr.annual > 0) out.pricing = pr;
+    out.contact = g.contact || null;
     out.design = c.design || g.design || null;
     const p = c.paymentConfig || g.paymentConfig;
     if (status === 'TRIAL_EXPIRED') {
@@ -594,12 +638,17 @@ async function submitPayment(b, ip) {
   const c = await getClient(clientId);
   if (c.license?.lifetime) fail('Already licensed', 409);
 
-  const q = await quote(c, b.promo, clientId);
+  if (c.license?.suspended) fail('License suspended', 403);
+  const bound = c.license?.deviceLock && c.device?.hash;
+  if (bound && bound !== await sha(String(b.device || ''))) fail('This license belongs to another device', 403);
+  const plan = planFor(await pricing(), b);
+  const q = await quote(c, b.promo, clientId, plan);
 
   const p = {
     clientId,
     ...(q.code && { promo: q.code, price: q.final }),
     appName: c.profile?.appName || '',
+    ...(plan && { plan, price: q.final }),
     method: clean(b.method, 40),
     trxId: clean(b.trxId, 40).toUpperCase().replace(/[^A-Z0-9]/g, ''),
     amount: Number(b.amount),
@@ -673,7 +722,7 @@ export default {
         return reply({ ok: true });
       }
       if (path === 'checkLicense') {
-        return reply(await checkLicense(url.searchParams.get('clientId') || ''));
+        return reply(await checkLicense(url.searchParams.get('clientId') || '', url.searchParams.get('device') || ''));
       }
       if (request.method !== 'POST') return reply({ error: 'Not found' }, 404);
       const body = (await request.json().catch(() => ({}))) || {};
@@ -681,7 +730,7 @@ export default {
         await limit('ratePromo', request.headers.get('cf-connecting-ip') || '', 30);
         if (!promoCode(body.code)) fail('Invalid promo code');
         const cid = String(body.clientId || '');
-        return reply(await quote(await getClient(cid), body.code, cid));
+        return reply(await quote(await getClient(cid), body.code, cid, planFor(await pricing(), body)));
       }
       if (path === 'submitPayment') {
         return reply(await submitPayment(body, request.headers.get('cf-connecting-ip') || ''));
