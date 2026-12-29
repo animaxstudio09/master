@@ -124,7 +124,56 @@
   .typing{padding-top:6px}.typing .wrap{justify-content:flex-start}
   .typing .head+.method{margin:0}.typing .badge,.typing .who img{height:40px}
   .typing .panel{margin-bottom:6px;padding:7px}.typing .method{padding:6px 8px}
-  .typing .field{margin-bottom:5px}.typing .field input{padding:7px 0}.typing .main{padding:9px}`;
+  .typing .field{margin-bottom:5px}.typing .field input{padding:7px 0}.typing .gbtn{padding:9px 26px}
+  .bg{background:radial-gradient(ellipse at 50% 0,#4c10a8 0,transparent 45%),radial-gradient(ellipse at 100% 100%,#6d12b8 0,transparent 40%),#07021a}
+  .fx{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  .fx i{position:absolute;bottom:-12px;width:4px;height:4px;border-radius:50%;background:#e9b8ff;box-shadow:0 0 8px 2px #a855f7;opacity:0;animation:rise 11s linear infinite}
+  .fx i:nth-child(3n){width:9px;height:9px;border-radius:0;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);box-shadow:none;background:#fff}
+  @keyframes rise{10%,80%{opacity:.7}to{transform:translateY(-105vh) rotate(360deg);opacity:0}}
+  .fx b{position:absolute;left:-40%;width:45%;height:2px;background:linear-gradient(90deg,transparent,#d946ef,transparent);transform:rotate(-35deg);opacity:0;animation:streak 7s linear infinite}
+  @keyframes streak{0%{transform:translate(0,0) rotate(-35deg);opacity:0}8%{opacity:.8}30%,100%{transform:translate(340%,-60vw) rotate(-35deg);opacity:0}}
+  .emblem{position:relative;width:min(170px,21vh);aspect-ratio:1.5;flex:none;animation:float 4s ease-in-out infinite}
+  @keyframes float{50%{transform:translateY(-5px)}}
+  .emblem>svg,.emblem>img{width:100%;height:100%;object-fit:contain;fill:initial;stroke:none;filter:drop-shadow(0 0 10px #a855f7)}
+  .emblem:before{content:"";position:absolute;inset:5% 18%;border-radius:50%;background:radial-gradient(#a855f7aa,transparent 70%);animation:pulse 3s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.35;transform:scale(1.2)}}
+  .orbit{position:absolute;left:50%;top:50%;width:76%;aspect-ratio:1;margin:-38% 0 0 -38%;border-radius:50%;border:1.5px dashed #c084fc66;animation:spin 14s linear infinite}
+  .orbit u{position:absolute;text-decoration:none;color:#ffd86b;font-size:11px;text-shadow:0 0 6px #ffd21f}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .wrap .brand{flex-direction:column;gap:0}.wrap:not(.paying) .brand{order:-1}
+  .wrap.paying .brand{flex-direction:row;gap:6px}.paying .emblem{width:82px}
+  .brand b{font:italic 900 34px/1 system-ui;letter-spacing:0;filter:drop-shadow(0 3px 0 #3b0764) drop-shadow(0 0 10px #a855f7)}.paying .brand b{font-size:27px}
+  .lang button{clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,9px 100%,0 50%);border:0;border-radius:0;background:#2a0d63;padding:6px 18px;font-size:12px}
+  .lang button.on{background:linear-gradient(90deg,#7c3aed,#d946ef)}
+  .warn{align-self:center;z-index:1;width:44px;height:38px;margin-bottom:-19px;background:linear-gradient(#ff6b7d,#e11d48);clip-path:polygon(50% 0,100% 100%,0 100%);color:#fff;font:900 20px/46px system-ui}
+  .wrap .glow{margin-bottom:10px;filter:drop-shadow(0 0 9px #ff1f4b);animation:pulse2 2.6s ease-in-out infinite}
+  @keyframes pulse2{50%{filter:drop-shadow(0 0 3px #ff1f4b)}}
+  .glow .alert{margin:0;padding:22px 12px 18px;border:0;border-radius:0;box-shadow:none;isolation:isolate;background:linear-gradient(135deg,#ff2d55,#7c3aed 50%,#ff2d55);clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 18px,100% calc(100% - 18px),calc(100% - 18px) 100%,18px 100%,0 calc(100% - 18px),0 18px)}
+  .glow .alert:before{content:"";position:absolute;inset:2.5px;z-index:-1;clip-path:inherit;background:linear-gradient(135deg,#12031f,#2b0413 70%,#4c0519)}
+  .shield{color:#d8b4fe;filter:drop-shadow(0 0 10px #a855f7);animation:float 3.5s ease-in-out infinite}
+  .shield+div{border-left:1px solid #fff6;padding-left:8px}
+  h2 em,h2 em{color:#f02cf0}.price~p+*,.price+p{margin-top:4px}.paying h2 em{color:#ff3348}
+  .load{height:4px;margin-top:10px;overflow:hidden;background:#fff2}
+  .load:after{content:"";display:block;width:40%;height:100%;background:linear-gradient(90deg,#d946ef,#ff2d55);animation:load 1.4s ease-in-out infinite}
+  @keyframes load{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+  .gbtn{--hex:polygon(20px 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,20px 100%,0 50%);--in:linear-gradient(180deg,#3b0d8f,#14042e);position:relative;isolation:isolate;overflow:hidden;display:flex;flex:none;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0 0 10px;padding:14px 26px;border:0;border-radius:0;clip-path:var(--hex);background:#7c3aed;color:#fff;font:800 17px system-ui;text-decoration:none;box-shadow:none;transition:transform .12s}
+  .gbtn:before{content:"";position:absolute;left:-10%;top:50%;width:120%;aspect-ratio:1;margin-top:-60%;z-index:-2;background:conic-gradient(transparent,#fff,#f0abfc,transparent 25%,transparent 50%,#fff,#f0abfc,transparent 75%);animation:spin 4s linear infinite}
+  .gbtn:after{content:"";position:absolute;inset:3px;z-index:-1;clip-path:var(--hex);background:linear-gradient(105deg,transparent 40%,#fff4 50%,transparent 60%) 0 0/250% 100%,var(--in);animation:sweep 3.5s linear infinite}
+  @keyframes sweep{from{background-position:150% 0,0 0}to{background-position:-100% 0,0 0}}
+  .gbtn:active{transform:scale(.95)}.gbtn:disabled{opacity:.7}
+  .gbtn.gold{--in:linear-gradient(180deg,#ffd836,#f59e0b);background:#b45309;color:#1a0b00}
+  .gbtn.send{--in:var(--btn,linear-gradient(90deg,#6d28d9,#c026d3,#6d28d9));justify-content:center;margin:2px 0 0}
+  .gbtn.busy svg{animation:spin .8s linear infinite}
+  .apply,.copy{border-radius:0;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);padding:8px 14px}
+  .copy:active,.apply:active{transform:scale(.92)}.copy.done{background:#16a34a}
+  .tick{animation:beat 1.8s ease-in-out infinite}@keyframes beat{50%{transform:scale(1.18)}}
+  .paying .emblem{width:66px}.wrap.paying .brand{margin-bottom:4px}.paying .lang{margin-bottom:3px}
+  .paying .gbtn{padding-top:9px;padding-bottom:9px;margin-bottom:7px;font-size:15px}.paying .glow .alert{padding:9px 10px}.paying .glow{margin-bottom:7px}
+  .paying .feats{padding:3px}
+  .field.wrong{border-color:#ff2d55;animation:shake .35s 2}@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .feats{padding:9px 4px;border:1.5px solid #7c3aed;background:#14063acc;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,12px 100%,0 50%)}
+  .typing .warn,.typing~.fx{display:none}.typing .glow{display:none}
+  @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important}.fx{display:none}}`;
 
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const ICON = {
@@ -140,6 +189,7 @@
     ticket: svg('<path d="M3 8a2 2 0 012-2h14a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 000-4zM14 7v10"/>'),
     bolt: svg('<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>'),
     safe: svg('<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.500-2-8-6-8-11V5z"/><path d="M8 12l3 3 5-6"/>'),
+    again: svg('<path d="M20 11a8 8 0 00-14-4L4 9M4 4v5h5M4 13a8 8 0 0014 4l2-2M20 20v-5h-5"/>'),
     help: svg('<path d="M4 15v-3a8 8 0 0116 0v3M4 14h3v5H4zM17 14h3v5h-3zM19 19c0 2-3 2-6 2"/>')
   };
 
@@ -179,6 +229,8 @@
   // text typed in the panel is shown only in the language it was written in
   const own = (text, fallback) => text && /[\u0980-\u09FF]/.test(text) === (lang === 'bn') ? text : fallback;
 
+  const EMBLEM = `<svg viewBox="0 0 150 100"><g fill="#7e22ce" stroke="#e9b8ff" stroke-width="1"><path id="w" d="M48 40L4 16l14 22-12-2 18 18-10 1 22 13-6 3 24 8z"/><use href="#w" transform="matrix(-1 0 0 1 150 0)"/></g><path d="M75 4l33 12v34c0 24-18 38-33 46-15-8-33-22-33-46V16z" fill="#23084f" stroke="#e9d5ff" stroke-width="3"/><path d="M55 64l-4-30 14 12 10-20 10 20 14-12-4 30z" fill="#ffc21f" stroke="#fff1a8" stroke-width="1.5"/><path d="M56 69h38v6H56z" fill="#ffc21f"/></svg>`;
+
   const hide = () => { box?.remove(); box = shown = null; };
   function announce(ann) {
     let seen; try { seen = localStorage.getItem('mods_ann_seen'); } catch {}
@@ -214,6 +266,9 @@
     const root = box.attachShadow({ mode: 'open' });  // the app's own CSS cannot break this screen
     el('style', CSS, root);
     const bg = el('div', '', root); bg.className = 'bg';
+    const fx = el('div', '', root); fx.className = 'fx';
+    for (let n = 0; n < 14; n++) el('i', '', fx, `left:${(n * 37) % 97}%;animation-delay:-${(n * 1.7) % 11}s`);
+    el('b', '', fx, 'top:45%'); el('b', '', fx, 'top:88%;animation-delay:3.5s');
     const view = window.visualViewport;
     let full = 0, width = 0;
     const fit = () => {
@@ -256,29 +311,36 @@
     const pic = (u, parent) => { el('img', '', parent).src = u; };
     if (t.banner) pic(t.banner, wrap);
     const brand = add('div', 'brand', '', wrap);
-    if (t.logo) pic(t.logo, brand); else brand.innerHTML = ICON.crown;
+    const emblem = add('div', 'emblem', '', brand);
+    if (t.logo) pic(t.logo, emblem); else emblem.innerHTML = EMBLEM;
+    markup('orbit', '<u style="left:6%;top:12%">✦</u><u style="right:4%;top:30%">✦</u><u style="left:45%;bottom:-6px">✦</u>', emblem);
     markup('', '<b>MODS <em>PRO</em></b><small>— Premium Apps &amp; More —</small>', brand);
-    const alertBox = add('div', 'panel alert', '', wrap);
+    if (cfg) wrap.classList.add('paying'); else add('div', 'warn', '!', wrap);
+    const alertBox = add('div', 'panel alert', '', add('div', 'glow', '', wrap));
     markup('shield', ICON.lock, alertBox);
     const info = add('div', '', '', alertBox);
     const h = add('h2', '', '', info), custom = kind === 'expired' && own(t.title, '');
-    if (custom) h.textContent = custom; else h.innerHTML = head;
+    if (custom) h.textContent = custom; else h.innerHTML = head.includes('<em>') ? head : head.replace(/(\S+)$/, '<em>$1</em>');
     if (cfg) {
       const price = add('div', 'price', 'Amount: ', info);
       add('b', '', 'BDT ' + cfg.amount, price);
     }
     const fallback = kind === 'expired' && !cfg ? noPay : msg;
     add('p', '', kind === 'expired' ? own(t.subtitle, fallback) : fallback, info);
-    if (d?.contact) {
-      const a = add('a', '', '🎧 ' + d.contact.text + ' ↗', wrap);
-      a.href = d.contact.url; a.target = '_blank'; a.rel = 'noopener';
-      a.style.cssText = 'align-self:center;margin:2px 0 12px;padding:8px 18px;border-radius:12px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#fff;font-weight:800;text-decoration:none;box-shadow:0 0 14px #a855f7';
-    }
+    if (kind === 'pending') add('div', 'load', '', info);
     if (kind === 'expired' && d?.payment?.status === 'REJECTED') add('div', 'bad', L.rejected + d.payment.reason, wrap);
+    if (d?.contact) {
+      const l = add('a', 'gbtn gold', '', wrap); l.innerHTML = ICON.help + '<span></span><b>›</b>';
+      l.querySelector('span').textContent = d.contact.text; l.href = d.contact.url; l.target = '_blank'; l.rel = 'noopener';
+    }
     if (cfg) payForm(cfg, d.pricing, t, wrap, add, markup, L);
     else if (kind !== 'suspended') {
-      const b = add('button', 'main', L.retry, wrap);
-      b.onclick = () => { b.disabled = true; check().finally(() => b.disabled = false); };
+      const b = add('button', 'gbtn', '', wrap); b.innerHTML = ICON.again + `<span>${L.retry}</span><b>»</b>`;
+      b.onclick = () => {
+        b.disabled = true; b.classList.add('busy');
+        // keep the spinner visible long enough to be seen
+        Promise.all([check(), new Promise(r => setTimeout(r, 700))]).finally(() => { b.disabled = false; b.classList.remove('busy'); });
+      };
     }
     markup('feats', ['bolt', 'safe', 'help'].map((k, i) => `<div>${ICON[k]}<span>${L.feats[i]}</span></div>`).join(''), wrap);
     if (t.support) add('p', 'foot', t.support, wrap);
@@ -299,7 +361,7 @@
     else badge();
     if (m.number) {
       const c = add('button', 'copy', L.copy, who);
-      c.onclick = () => navigator.clipboard?.writeText(m.number).then(() => c.textContent = L.copied, () => {});
+      c.onclick = () => navigator.clipboard?.writeText(m.number).then(() => { c.textContent = L.copied; c.classList.add('done'); setTimeout(() => { c.textContent = L.copy; c.classList.remove('done'); }, 1800); }, () => {});
     }
     if (own(m.instructions, '')) add('p', '', m.instructions, card);
     if (m.qrUrl) { const i = add('img', '', '', card); i.alt = 'QR'; i.src = m.qrUrl; }
@@ -367,7 +429,7 @@
       }
       apply.disabled = false;
     };
-    const btn = add('button', 'main', '', form); btn.innerHTML = ICON.send; add('span', '', own(t.buttonText, L.submit), btn);
+    const btn = add('button', 'gbtn send', '', form); btn.innerHTML = ICON.send; add('span', '', own(t.buttonText, L.submit), btn);
     form.onsubmit = async e => {
       e.preventDefault();
       const v = Object.fromEntries(new FormData(form));
@@ -375,15 +437,19 @@
         : !(Number(v.amount) > 0) ? ['amount', L.eAmount]
         : !/^\+?\d{11,14}$/.test(v.sender.trim()) ? ['sender', L.eSender]
         : pr && !life?.checked && (total() < pr.min || total() > pr.max) ? ['count', `Choose between ${pr.min} and ${pr.max} days.`] : null;
-      if (wrong) { alert(wrong[1]); form.querySelector(`input[name="${wrong[0]}"]`).focus(); return; }
-      btn.disabled = true;
+      if (wrong) {
+        const bad = form.querySelector(`input[name="${wrong[0]}"]`), box2 = bad.parentElement;
+        box2.classList.add('wrong'); setTimeout(() => box2.classList.remove('wrong'), 900);
+        alert(wrong[1]); bad.focus(); return;
+      }
+      btn.disabled = true; btn.classList.add('busy'); btn.querySelector('svg').outerHTML = ICON.again;
       try {
         const r = await fetch(api + '/submitPayment', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ clientId: id, device: dev, ...Object.fromEntries(new FormData(form)), days: total() }) });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error);
         check();
-      } catch (x) { alert(x.message); btn.disabled = false; }
+      } catch (x) { alert(x.message); btn.disabled = false; btn.classList.remove('busy'); btn.querySelector('svg').outerHTML = ICON.send; }
     };
   }
   async function check() {
