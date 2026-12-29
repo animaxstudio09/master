@@ -109,6 +109,17 @@
   @media(max-width:340px){.shield,.who img,.badge{display:none}}
   .panel,.alert,.main{animation:none;backdrop-filter:none;box-shadow:0 0 14px #7c3aed88}
   .alert{box-shadow:0 0 18px #ff2d5599}
+ .unit{flex:none;border:1px solid #8b2cf5;border-radius:9px;padding:6px 10px;background:#1c0b4a;color:#fff;font:700 13px system-ui}
+  .life{display:flex;align-items:center;gap:10px;margin-bottom:7px;padding:9px 11px;border-radius:var(--r);border:1.5px solid #b7791f;background:linear-gradient(135deg,#3b2306,#160a38);text-align:left;cursor:pointer}
+  .life input{position:absolute;opacity:0;width:1px;height:1px}
+  .life .crown{color:#ffd21f;display:flex}.life .crown svg{width:28px;height:28px}
+  .life .txt{flex:1}.life b{display:block;font-size:14px}.life small{font-size:11px;opacity:.75}
+  .life strong{color:#ffd21f;font-size:16px;white-space:nowrap}
+  .life .dot{width:22px;height:22px;border-radius:50%;border:2px solid #ffd21f88;display:flex;align-items:center;justify-content:center;color:transparent}
+  .life .dot svg{width:14px;height:14px;stroke-width:3}
+  .life:has(input:checked){border-color:#ffd21f;box-shadow:0 0 16px #f59e0b99}
+  .life input:checked~.dot{background:#ffd21f;color:#1c0b4a}
+  .life input:focus-visible~.dot{outline:2px solid #fff}
   .typing .lang,.typing .brand,.typing .alert,.typing .head,.typing .feats,.typing .foot,.typing .tick,.typing:before,.typing:after{display:none}
   .typing{padding-top:6px}.typing .wrap{justify-content:flex-start}
   .typing .head+.method{margin:0}.typing .badge,.typing .who img{height:40px}
@@ -162,6 +173,7 @@
       submit: 'পেমেন্ট জমা দিন', retry: 'আবার চেক করুন', rejected: 'আগের পেমেন্ট বাতিল হয়েছে: '
     }
   };
+  let plan = { n: 1, unit: 'month', life: false };
   let lang = 'en', chosen = '', deal = null;  // deal: the applied promo
   try { lang = localStorage.getItem('lic_lang') === 'bn' ? 'bn' : 'en'; } catch {}
   // text typed in the panel is shown only in the language it was written in
@@ -297,24 +309,33 @@
       const field = markup('field', ICON[n], form);
       const i = add('input', '', '', field); i.name = n; i.placeholder = L[n]; i.setAttribute('aria-label', L[n]); i.inputMode = mode; i.required = true;
     });
-    let days, life;
+    let count, unit, life;
+    const SIZE = { day: 1, week: 7, month: 30, year: 365 };
+    const total = () => Math.floor(Number(count?.value) || 0) * SIZE[unit?.value || 'day'];
     if (pr) {
       const f = markup('field', ICON.note, form);
-      days = add('input', '', '', f); days.name = 'days'; days.type = 'number'; days.min = pr.min; days.max = pr.max;
-      days.value = Math.min(pr.max, Math.max(pr.min, 30)); days.setAttribute('aria-label', 'Days'); add('span', '', 'days', f);
+      count = add('input', '', '', f); count.name = 'count'; count.type = 'number'; count.min = 1; count.value = plan.n; count.setAttribute('aria-label', 'Duration');
+      unit = add('select', 'unit', '', f); unit.name = 'unit'; unit.setAttribute('aria-label', 'Duration unit');
+      for (const [v, n] of [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']]) add('option', '', n, unit).value = v;
+      unit.value = plan.unit;
       if (pr.lifetime > 0) {
-        const l = add('label', '', '', form); life = add('input', '', '', l); life.type = 'checkbox'; life.name = 'lifetime';
-        add('span', '', ' Lifetime (৳' + pr.lifetime + ')', l); l.style.cssText = 'display:block;margin-bottom:7px';
+        const l = add('label', 'life', '', form); life = add('input', '', '', l); life.type = 'checkbox'; life.name = 'lifetime'; life.checked = plan.life;
+        markup('crown', ICON.crown, l);
+        const txt = add('div', 'txt', '', l); add('b', '', 'Lifetime Access', txt); add('small', '', 'Pay once, no expiry', txt);
+        add('strong', '', 'BDT ' + pr.lifetime, l); markup('dot', ICON.check, l);
+        count.disabled = unit.disabled = life.checked;
       }
     }
-    const base = () => !pr ? Number(cfg.amount) : life?.checked ? pr.lifetime : Math.round(pr.annual * (Number(days.value) || 0) * 100 / 365) / 100;
+    const base = () => !pr ? Number(cfg.amount) : life?.checked ? pr.lifetime : Math.round(pr.annual * total() * 100 / 365) / 100;
     const line = markup('field', ICON.ticket, form);
     const code = add('input', '', '', line); code.name = 'promo'; code.placeholder = L.promo; code.setAttribute('aria-label', L.promo); code.maxLength = 30;
     const apply = add('button', 'apply', L.apply, line); apply.type = 'button';
     const result = add('div', '', '', form), top = wrap.querySelector('.price b');
     const show = () => {
       result.textContent = ''; result.className = deal ? 'deal' : '';
-      top.textContent = 'BDT ' + (deal ? deal.final : base());
+      const pay = deal ? deal.final : base();
+      top.textContent = 'BDT ' + pay;
+      form.querySelector('input[name="amount"]').value = pay || '';
       if (!deal) return;
       add('s', '', '৳' + deal.price, result); add('span', '', '→', result); add('b', '', '৳' + deal.final, result);
       add('em', '', `${L.saved} ৳${deal.discount}`, result);
@@ -323,8 +344,13 @@
     if (deal) code.value = deal.code;
     show();
     if (pr) {
-      days.oninput = () => { deal = null; show(); };
-      if (life) life.onchange = () => { days.disabled = life.checked; deal = null; show(); };
+      const change = () => {
+        plan = { n: count.value, unit: unit.value, life: !!life?.checked };
+        count.disabled = unit.disabled = plan.life;
+        deal = null; show();
+      };
+      count.oninput = unit.onchange = change;
+      if (life) life.onchange = change;
     }
     code.oninput = () => { deal = null; show(); };
     apply.onclick = async () => {
@@ -332,7 +358,7 @@
       apply.disabled = true;
       try {
         const r = await fetch(api + '/applyPromo', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ clientId: id, code: code.value, days: days?.value, lifetime: life?.checked }) });
+          body: JSON.stringify({ clientId: id, code: code.value, days: total(), lifetime: life?.checked }) });
         const j = await r.json();
         if (!r.ok) throw new Error(r.status === 429 ? j.error : L.bad);
         deal = j; code.value = j.code; show();
@@ -347,12 +373,13 @@
       const v = Object.fromEntries(new FormData(form));
       const wrong = v.trxId.replace(/[^a-z0-9]/gi, '').length < 6 ? ['trxId', L.eTrx]
         : !(Number(v.amount) > 0) ? ['amount', L.eAmount]
-        : !/^\+?\d{11,14}$/.test(v.sender.trim()) ? ['sender', L.eSender] : null;
+        : !/^\+?\d{11,14}$/.test(v.sender.trim()) ? ['sender', L.eSender]
+        : pr && !life?.checked && (total() < pr.min || total() > pr.max) ? ['count', `Choose between ${pr.min} and ${pr.max} days.`] : null;
       if (wrong) { alert(wrong[1]); form.querySelector(`input[name="${wrong[0]}"]`).focus(); return; }
       btn.disabled = true;
       try {
         const r = await fetch(api + '/submitPayment', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ clientId: id, device: dev, ...Object.fromEntries(new FormData(form)) }) });
+          body: JSON.stringify({ clientId: id, device: dev, ...Object.fromEntries(new FormData(form)), days: total() }) });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error);
         check();
