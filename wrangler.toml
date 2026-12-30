@@ -2,3 +2,6 @@ name = "frosty-lab-a47b"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 keep_vars = true
+
+[triggers]
+crons = ["*/5 * * * *"]
