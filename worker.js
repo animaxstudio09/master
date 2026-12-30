@@ -1,5 +1,6 @@
 // MODS PRO server for Cloudflare Workers (free plan)
-// Settings needed: SERVICE_ACCOUNT, ENC_KEY (secrets), API_KEY, DB_URL, PANEL_ORIGIN
+// Settings needed: SERVICE_ACCOUNT, ENC_KEY, RECEIVER_SECRET (secrets), API_KEY, DB_URL, PANEL_ORIGIN
+// Cron Trigger: * * * * *
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -325,7 +326,13 @@ function period(d) {
 }
 
 // ===== Payment verification gateway. It never activates a license: only decidePayment does. =====
-const gwConfig = async () => ({ enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', timeoutMin: 30, expireHours: 24, ...(await read('systemSettings/gateway')) });
+const gwConfig = async () => {
+  const g = (await read('systemSettings/gateway')) || {};
+  return { enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', expireHours: 24, onTimeout: 'review', autoMax: 500, ...g,
+    timeoutSec: g.timeoutSec || (g.timeoutMin ? g.timeoutMin * 60 : 60) };
+};
+// the receiver phone sends a heartbeat every minute
+const receiverOnline = async () => Date.now() - ((await read('systemSettings/gatewayStatus'))?.at || 0) < 18e4;
 const list = v => String(v || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
 const last11 = v => String(v || '').replace(/\D/g, '').slice(-11);
 
@@ -350,7 +357,7 @@ async function verify(id) {
     // reserve the transaction only after every check passed
     if (state === 'VERIFIED' && !(await tx('gatewayClaims/' + p.trxId, v => !v || v === id ? id : undefined)).ok) state = 'DUPLICATE';
     reason = state === 'VERIFIED' ? '' : 'Failed: ' + (failed.join(', ') || 'transaction already claimed');
-  } else if (age > g.timeoutMin * 6e4) {
+  } else if (age > g.timeoutSec * 1000) {
     state = 'MANUAL_REVIEW'; reason = 'No payment evidence received in time';
   }
   if (p.verification?.state === state && p.verification?.reason === reason) return p.verification;
@@ -360,18 +367,26 @@ async function verify(id) {
   return v;
 }
 
-// Auto decision for prices up to this amount (BDT). Returns 'APPROVED', 'REJECTED' or null.
-const AUTO_APPROVE_MAX = 500;
+// Auto decision for prices up to the amount set in the panel. Returns 'APPROVED', 'REJECTED' or null.
 async function autoDecide(id, v) {
   if (!v || v.state === 'PENDING') return null;
   const p = await read('paymentRequests/' + id);
-  if (p?.status !== 'PENDING' || !(p.expected > 0) || p.expected > AUTO_APPROVE_MAX) return null;
+  const g = await gwConfig();
+  if (p?.status !== 'PENDING' || !(p.expected > 0) || p.expected > g.autoMax) return null;
   const approve = v.state === 'VERIFIED';
-  // evidence without a sender number cannot be judged: leave it to the admin
-  const ev = await read('gatewayEvidence/' + p.trxId);
-  if (!approve && ev && !ev.sender) return null;
+  let reason = '';
+  if (!approve) {
+    const ev = await read('gatewayEvidence/' + p.trxId);
+    if (!ev) {
+      // No SMS is not proof of a fake payment: reject only if you chose it AND the phone is online
+      if (g.onTimeout !== 'reject' || !(await receiverOnline())) return null;
+    } else if (!ev.sender || (v.checks?.transaction && v.checks?.amount && v.checks?.sender)) {
+      return null; // cannot be judged automatically
+    }
+    reason = 'Payment did not match. Check the Transaction ID, amount and sender number, then submit again.';
+  }
   try {
-    const r = await admin.decidePayment({ paymentId: id, approve, reason: approve ? '' : 'Payment did not match. Check the Transaction ID, amount and sender number, then submit again.' }, 'auto');
+    const r = await admin.decidePayment({ paymentId: id, approve, reason }, 'auto');
     return r.status;
   } catch (e) {
     console.error('autoDecide', e);  // stays pending for manual decision
@@ -385,7 +400,7 @@ async function verifyAndNotify(id) {
   const auto = await autoDecide(id, v);
   if (auto) return notify(`MODS PRO — AUTO ${auto}\nPayment Request ID: ${id}\n${v.reason}`,
     auto === 'REJECTED' ? { inline_keyboard: [[{ text: '✔️ তবুও Approve', callback_data: 'askok:' + id }]] } : undefined);
-  if (v && v.state !== 'PENDING' && v.state !== before) {
+  if (v && v.state !== 'PENDING' && v.state !== before && (await read(`paymentRequests/${id}/status`)) === 'PENDING') {
     await notify(`MODS PRO — AUTO CHECK: ${v.state}\nPayment Request ID: ${id}\n${v.reason || 'All checks matched. Waiting for your approval.'}`, payButtons(id));
   }
 }
@@ -421,7 +436,9 @@ const admin = {
   async saveGateway(d, uid) {
     await write('systemSettings/gateway', {
       enabled: d.enabled === true, providers: list(d.providers).join(','), receiverId: clean(d.receiverId, 40),
-      timeoutMin: Math.min(1440, Math.max(5, Number(d.timeoutMin) || 30)), expireHours: Math.min(168, Math.max(1, Number(d.expireHours) || 24))
+      timeoutSec: Math.min(86400, Math.max(15, Number(d.timeoutSec) || 60)),
+      onTimeout: d.onTimeout === 'reject' ? 'reject' : 'review',
+      autoMax: Math.max(0, Number(d.autoMax ?? 500) || 0), expireHours: Math.min(168, Math.max(1, Number(d.expireHours) || 24))
     });
     await log('GATEWAY_SAVED', uid);
     return { ok: true };
@@ -680,8 +697,13 @@ async function maybeWinback(id, c, g) {
 }
 
 async function checkLicense(id, device) {
-  const c = validId(id) && await read('clients/' + id);
+  let c = validId(id) && await read('clients/' + id);
   if (!c) return { allowed: false, status: 'UNKNOWN' };
+  // the waiting screen asks every few seconds, so the time limit is applied to the second
+  if (c.lastPayment?.status === 'PENDING') {
+    await verifyAndNotify(c.lastPayment.id).catch(e => console.error('recheck', e));
+    c = (await read('clients/' + id)) || c;
+  }
   const status = statusOf(c.license);
   let allowed = status === 'TRIAL_ACTIVE' || status === 'PAID_LIFETIME';
   if (allowed && c.license.deviceLock) {
