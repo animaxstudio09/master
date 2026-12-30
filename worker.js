@@ -129,8 +129,10 @@ function planFor(pr, b) {
     return { lifetime: true, price: pr.lifetime };
   }
   const days = Number(b.days);
-  if (!Number.isInteger(days) || days < pr.min || days > pr.max) fail(`Days must be ${pr.min}-${pr.max}`);
-  return { days, price: Math.round(pr.annual * days * 100 / 365) / 100 };
+  // any length from 1 day; 36500 days (100 years) only keeps dates valid
+  if (!Number.isInteger(days) || days < 1 || days > 36500) fail('Days must be 1-36500');
+  // whole taka, rounded up, so the buyer can send the exact amount
+  return { days, price: Math.max(1, Math.ceil(pr.annual * days / 365 - 1e-9)) };
 }
 
 async function quote(client, raw, clientId, plan) {
@@ -449,8 +451,8 @@ const admin = {
     return { ok: true };
   },
   async saveLicenseSettings(d, uid) {
-    const n = v => Math.max(0, Number(v) || 0), min = Math.max(1, Math.floor(n(d.min)) || 30);
-    await write('systemSettings/pricing', { annual: n(d.annual), lifetime: n(d.lifetime), min, max: Math.max(min, Math.floor(n(d.max)) || 365) });
+    const n = v => Math.max(0, Number(v) || 0);
+    await write('systemSettings/pricing', { annual: n(d.annual), lifetime: n(d.lifetime) });
     await write('systemSettings/contact', https(d.url) ? { url: https(d.url), text: clean(d.text, 30) || 'Contact Developer' } : null);
     await log('LICENSE_SETTINGS_SAVED', uid);
     return { ok: true };
@@ -806,7 +808,7 @@ async function submitPayment(b, ip) {
   const auto = await autoDecide(id, v);
   const price = q.final;
   await notify(
-    `MODS PRO — NEW PAYMENT REQUEST\nClient ID: ${clientId}\nApplication: ${p.appName}\nPayment Request ID: ${id}\nMethod: ${p.method}\nTransaction ID: ${p.trxId}\nAmount: BDT ${p.amount}${price && p.amount !== price ? ` ⚠️ (price is BDT ${price})` : ''}\nSender: ${p.sender}\n${q.code ? `Promo: ${q.code} (BDT ${q.price} - ${q.discount} = ${q.final})\n` : ''}Status: ${auto ? 'AUTO ' + auto : 'PENDING VERIFICATION'}\nAuto check: ${v?.state || 'OFF'}${auto ? '' : '\\nটাকা এসেছে কিনা মিলিয়ে তারপর চাপুন।'}`,
+    `MODS PRO — NEW PAYMENT REQUEST\nClient ID: ${clientId}\nApplication: ${p.appName}\nPayment Request ID: ${id}\nMethod: ${p.method}\nTransaction ID: ${p.trxId}\nDuration: ${plan ? plan.lifetime ? 'Lifetime' : plan.days + ' day(s)' : 'Lifetime'}\nAmount: BDT ${p.amount}${price && p.amount !== price ? ` ⚠️ (price is BDT ${price})` : ''}\nSender: ${p.sender}\n${q.code ? `Promo: ${q.code} (BDT ${q.price} - ${q.discount} = ${q.final})\n` : ''}Status: ${auto ? 'AUTO ' + auto : 'PENDING VERIFICATION'}\nAuto check: ${v?.state || 'OFF'}${auto ? '' : '\\nটাকা এসেছে কিনা মিলিয়ে তারপর চাপুন।'}`,
     auto === 'APPROVED' ? undefined : auto ? { inline_keyboard: [[{ text: '✔️ তবুও Approve', callback_data: 'askok:' + id }]] } : payButtons(id)
   );
   return { paymentId: id, status: 'PENDING' };
