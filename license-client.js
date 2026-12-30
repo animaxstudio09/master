@@ -406,9 +406,9 @@
     const total = () => Math.floor(Number(count?.value) || 0) * SIZE[unit?.value || 'day'];
     if (pr) {
       const f = markup('field', ICON.note, form);
-      count = add('input', '', '', f); count.name = 'count'; count.type = 'number'; count.min = 1; count.value = plan.n; count.setAttribute('aria-label', 'Duration');
+      count = add('input', '', '', f); count.name = 'count'; count.type = 'number'; count.min = 1; count.step = 1; count.inputMode = 'numeric'; count.value = plan.n; count.onfocus = () => count.select(); count.setAttribute('aria-label', 'Duration');
       unit = add('select', 'unit', '', f); unit.name = 'unit'; unit.setAttribute('aria-label', 'Duration unit');
-      for (const [v, n] of [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']]) add('option', '', n, unit).value = v;
+      for (const [v, n] of [['day', 'Day', 'দিন'], ['week', 'Week', 'সপ্তাহ'], ['month', 'Month', 'মাস'], ['year', 'Year', 'বছর']].map(([v, en, bn]) => [v, lang === 'bn' ? bn : en])) add('option', '', n, unit).value = v;
       unit.value = plan.unit;
       if (pr.lifetime > 0) {
         const l = add('label', 'life', '', form); life = add('input', '', '', l); life.type = 'checkbox'; life.name = 'lifetime'; life.checked = plan.life;
@@ -418,7 +418,7 @@
         count.disabled = unit.disabled = life.checked;
       }
     }
-    const base = () => !pr ? Number(cfg.amount) : life?.checked ? pr.lifetime : Math.round(pr.annual * total() * 100 / 365) / 100;
+    const base = () => !pr ? Number(cfg.amount) : life?.checked ? pr.lifetime : total() > 0 ? Math.max(1, Math.ceil(pr.annual * total() / 365 - 1e-9)) : 0;
     const line = markup('field', ICON.ticket, form);
     const code = add('input', '', '', line); code.name = 'promo'; code.placeholder = L.promo; code.setAttribute('aria-label', L.promo); code.maxLength = 30;
     const apply = add('button', 'apply', L.apply, line); apply.type = 'button';
@@ -466,7 +466,7 @@
       const wrong = v.trxId.replace(/[^a-z0-9]/gi, '').length < 6 ? ['trxId', L.eTrx]
         : !(Number(v.amount) > 0) ? ['amount', L.eAmount]
         : !/^\+?\d{11,14}$/.test(v.sender.trim()) ? ['sender', L.eSender]
-        : pr && !life?.checked && (total() < pr.min || total() > pr.max) ? ['count', `Choose between ${pr.min} and ${pr.max} days.`] : null;
+        : pr && !life?.checked && (total() < 1 || total() > 36500) ? ['count', lang === 'bn' ? 'কমপক্ষে ১ দিন, সর্বোচ্চ ১০০ বছর লিখুন।' : 'Enter from 1 day up to 100 years.'] : null;
       if (wrong) {
         const bad = form.querySelector(`input[name="${wrong[0]}"]`), box2 = bad.parentElement;
         box2.classList.add('wrong'); setTimeout(() => box2.classList.remove('wrong'), 900);
