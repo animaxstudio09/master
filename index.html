@@ -168,7 +168,7 @@ const views = {
       <button class="red" data-act="del" data-id="${c.id}" style="width:100%">Delete client</button></details>`).join(''),
 
   pay: () => D.payments.map(p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>
-    ${esc(p.method)} · BDT ${p.amount}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>
+    ${esc(p.method)} · BDT ${p.amount}${p.plan ? ` · ${p.plan.lifetime ? 'Lifetime' : p.plan.days + ' day(s)'}` : ''}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>
     ${gwLine(p)}${esc(p.note)}<br>${date(p.submittedAt)}${p.reason ? '<br>Reason: ' + esc(p.reason) : ''}
     ${['PENDING', 'PROCESSING'].includes(p.status) ? `<button data-act="ok" data-id="${p.id}">Approve</button>
     <button class="red" data-act="no" data-id="${p.id}">Reject</button>` : ''}</div>`).join('') ||
@@ -427,7 +427,7 @@ views.gw = () => {
   <button>Save</button><button type="button" class="alt" data-gw="1">Re-check pending</button></form>
   <h3>Manual review</h3>` + (P.filter(p => p.status === 'PENDING' && ['MANUAL_REVIEW', 'DUPLICATE'].includes(p.verification?.state)).map(payCard).join('') || '<div class="card">Nothing to review</div>');
 };
-const payCard = p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>${esc(p.id)}<br>${esc(p.method)} · BDT ${p.amount}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>${gwLine(p)}
+const payCard = p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>${esc(p.id)}<br>${esc(p.method)} · BDT ${p.amount}${p.plan ? ` · ${p.plan.lifetime ? 'Lifetime' : p.plan.days + ' day(s)'}` : ''}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>${gwLine(p)}
 <button data-act="ok" data-id="${p.id}">Approve</button><button class="red" data-act="no" data-id="${p.id}">Reject</button></div>`;
 document.addEventListener('submit', e => {
   if (e.target.id !== 'gwf') return;
@@ -535,11 +535,55 @@ class _Lock extends StatefulWidget {
 
 class _LockState extends State<_Lock> {
   final trx = TextEditingController(), amount = TextEditingController(), sender = TextEditingController(), promo = TextEditingController();
-  bool bn = false, busy = false;
+  bool bn = false, busy = false, life = false;
+  final count = TextEditingController(text: '1');
+  String unit = 'month';
   Map<String, dynamic>? deal;
   String note = '';
 
   String t(String en, String b) => bn ? b : en;
+
+  Map? get pr => widget.d['pricing'] as Map?;
+  int get days => (int.tryParse(count.text) ?? 0) * const {'day': 1, 'week': 7, 'month': 30, 'year': 365}[unit]!;
+  num get price {
+    if (pr == null) return (widget.d['paymentConfig']?['amount'] ?? 0) as num;
+    if (life) return pr!['lifetime'] as num;
+    return days > 0 ? max(1, ((pr!['annual'] as num) * days / 365 - 1e-9).ceil()) : 0;
+  }
+
+  void changed() => setState(() { deal = null; amount.text = '$price'; });
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.d['paymentConfig'] != null) amount.text = '$price';
+  }
+
+  @override
+  void didUpdateWidget(_Lock old) {
+    super.didUpdateWidget(old);
+    // the price arrived or was changed in the admin panel
+    if (jsonEncode(old.d['pricing']) != jsonEncode(widget.d['pricing']) ||
+        jsonEncode(old.d['paymentConfig']) != jsonEncode(widget.d['paymentConfig'])) {
+      deal = null;
+      amount.text = '$price';
+    }
+  }
+
+  Widget picker() => Column(children: [
+        Row(children: [
+          Expanded(child: field(count, t('How many', 'কতটি'), Icons.date_range, TextInputType.number)),
+          const SizedBox(width: 8),
+          DropdownButton<String>(
+              value: unit,
+              items: [for (final u in [['day', 'Day', 'দিন'], ['week', 'Week', 'সপ্তাহ'], ['month', 'Month', 'মাস'], ['year', 'Year', 'বছর']])
+                DropdownMenuItem(value: u[0], child: Text(t(u[1], u[2])))],
+              onChanged: life ? null : (v) { unit = v!; changed(); }),
+        ]),
+        if ((pr!['lifetime'] ?? 0) > 0)
+          CheckboxListTile(dense: true, value: life, title: Text('Lifetime — BDT ${pr!['lifetime']}'),
+              onChanged: (v) { life = v!; changed(); }),
+      ]);
 
   Future<void> run(Future<void> Function() job) async {
     setState(() { busy = true; note = ''; });
@@ -558,9 +602,11 @@ class _LockState extends State<_Lock> {
       setState(() => note = t('Enter the amount', 'টাকার পরিমাণ লিখুন'));
     } else if (!RegExp(r'^\+?\d{11,14}$').hasMatch(sender.text.trim())) {
       setState(() => note = t('Enter the full sender number', 'প্রেরকের পুরো নম্বর লিখুন'));
+    } else if (pr != null && !life && (days < 1 || days > 36500)) {
+      setState(() => note = t('Enter from 1 day up to 100 years', 'কমপক্ষে ১ দিন, সর্বোচ্চ ১০০ বছর লিখুন'));
     } else {
       run(() async {
-        await _post('submitPayment', {'clientId': _id, 'method': method, 'trxId': trx.text, 'amount': double.parse(amount.text), 'sender': sender.text.trim(), 'promo': promo.text.trim()});
+        await _post('submitPayment', {'days': days, 'lifetime': life, 'clientId': _id, 'method': method, 'trxId': trx.text, 'amount': double.parse(amount.text), 'sender': sender.text.trim(), 'promo': promo.text.trim()});
         await widget.recheck();
       });
     }
@@ -574,7 +620,7 @@ class _LockState extends State<_Lock> {
 
   Widget field(TextEditingController c, String label, IconData icon, [TextInputType? type]) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: TextField(controller: c, keyboardType: type, onChanged: c == promo ? (_) => setState(() => deal = null) : null,
+      child: TextField(controller: c, keyboardType: type, enabled: !(c == count && life), onChanged: c == count ? (_) => changed() : c == promo ? (_) => setState(() { deal = null; amount.text = '$price'; }) : null,
           decoration: InputDecoration(isDense: true, prefixIcon: Icon(icon), hintText: label, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))));
 
   Widget logo(String url, String name) {
@@ -605,7 +651,7 @@ class _LockState extends State<_Lock> {
           box(const Color(0xFFFF2D55), Column(children: [
             const Icon(Icons.lock, size: 44, color: Color(0xFFFF5470)),
             Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-            if (canPay) Text('BDT ${deal?['final'] ?? cfg['amount']}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFFFFD21F))),
+            if (canPay) Text('BDT ${deal?['final'] ?? price}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFFFFD21F))),
             if (d['payment']?['status'] == 'REJECTED') Text('${t('Payment rejected', 'পেমেন্ট বাতিল')}: ${d['payment']['reason'] ?? ''}', textAlign: TextAlign.center),
             if (!canPay && !pending) Text(t('Please contact the developer.', 'ডেভেলপারের সাথে যোগাযোগ করুন।')),
           ])),
@@ -624,13 +670,15 @@ class _LockState extends State<_Lock> {
               }),
             ])),
             box(const Color(0xFF8B2CF5), Column(children: [
+              if (pr != null) picker(),
               field(trx, 'Transaction ID', Icons.receipt_long),
               field(amount, t('Amount', 'টাকার পরিমাণ'), Icons.payments, TextInputType.number),
               field(sender, t('Sender number', 'প্রেরকের নম্বর'), Icons.phone_android, TextInputType.phone),
               Row(children: [
                 Expanded(child: field(promo, t('Promo code', 'প্রোমো কোড'), Icons.local_offer)),
                 TextButton(onPressed: busy || promo.text.trim().isEmpty ? null : () => run(() async {
-                  deal = await _post('applyPromo', {'clientId': _id, 'code': promo.text.trim()});
+                  deal = await _post('applyPromo', {'clientId': _id, 'code': promo.text.trim(), 'days': days, 'lifetime': life});
+                  amount.text = '${deal!['final']}';
                 }), child: Text(t('Apply', 'যোগ করুন'))),
               ]),
               if (deal != null) Text('৳${deal!['price']} → ৳${deal!['final']}  (${t('You save', 'সাশ্রয়')} ৳${deal!['discount']})', style: const TextStyle(color: Color(0xFF6EE7B7), fontWeight: FontWeight.bold)),
@@ -859,7 +907,6 @@ class _TileState extends State<DeveloperProfileTile> {
 <form id="lt" style="display:grid;gap:8px;margin-top:10px">
 <input name="annual" type="number" step="any" placeholder="1 year price (BDT)" required>
 <input name="lifetime" type="number" step="any" placeholder="Lifetime price (BDT)">
-<input name="min" type="number" placeholder="Minimum days (30)"><input name="max" type="number" placeholder="Maximum days (365)">
 <input name="text" placeholder="Contact button text"><input name="url" type="url" placeholder="Contact link (https://)">
 <button>Save</button></form><div id="ltList"></div></div>
 <script>
