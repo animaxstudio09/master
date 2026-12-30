@@ -283,7 +283,13 @@
     hide(); shown = sig;
     const L = TEXT[lang], t = d?.design || {};
     const cfg = kind === 'expired' && d?.paymentConfig?.methods?.length ? d.paymentConfig : null;
-    const [icon, head, msg, noPay] = L[kind];
+    let [icon, head, msg, noPay] = L[kind];
+    const state = kind === 'pending' && d?.payment?.verification;
+    const note = state && {
+      en: { VERIFIED: 'Payment verified. Awaiting approval.', MANUAL_REVIEW: 'Manual review required.', DUPLICATE: 'Manual review required.', PENDING: 'Automatic verification in progress.' },
+      bn: { VERIFIED: 'পেমেন্ট মিলেছে। অনুমোদনের অপেক্ষায়।', MANUAL_REVIEW: 'ম্যানুয়ালি যাচাই করা হবে।', DUPLICATE: 'ম্যানুয়ালি যাচাই করা হবে।', PENDING: 'স্বয়ংক্রিয় যাচাই চলছে।' }
+    }[lang][state];
+    if (note) msg = note;
     box = el('div', '', document.body, 'position:fixed;inset:0;z-index:2147483647');
     const root = box.attachShadow({ mode: 'open' });  // the app's own CSS cannot break this screen
     el('style', CSS, root);
@@ -478,18 +484,20 @@
   }
   async function check() {
     try {
-      const d = await (await fetch(api + '/checkLicense?clientId=' + id + '&device=' + dev)).json();
+      const res = await fetch(api + '/checkLicense?clientId=' + id + '&device=' + dev);
+      if (!res.ok) throw new Error('server');  // an outage must not look like an expired license
+      const d = await res.json();
       try { localStorage.setItem(store, JSON.stringify({ allowed: d.allowed, status: d.status, at: Date.now(), until: d.left ? Date.now() + d.left : 0 })); } catch {}
       clearTimeout(timer);
       if (d.left < 3e5) timer = setTimeout(check, d.left + 1000);  // lock right when a short trial ends
       if (d.allowed) { announce(d.announcement); return hide(); }
       if (d.status === 'SUSPENDED') screen('suspended', { design: d.design });
       else if (d.status === 'DEVICE_BLOCKED') screen('device', { contact: d.contact });
-      else if (d.payment?.status === 'PENDING') screen('pending');
+      else if (d.payment?.status === 'PENDING') { screen('pending', { payment: d.payment }); timer = setTimeout(check, 20000); }
       else screen('expired', d);
     } catch {
       let c; try { c = JSON.parse(localStorage.getItem(store)); } catch {}
-      if (c?.allowed && Date.now() - c.at < 864e5 && !(c.until && Date.now() > c.until)) return;
+      if (c?.allowed && Date.now() - c.at < Number(s.dataset.offlineHours || 24) * 36e5 && !(c.until && Date.now() > c.until)) return;
       if (!box) screen('offline');
     }
   }
