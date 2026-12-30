@@ -129,6 +129,7 @@ function render() {
   $('#view').innerHTML = views[tab]();
 }
 
+const gwLine = p => { const v = p.verification; return v ? `Auto check: <b>${esc(v.state)}</b> ${esc(v.reason)}<br>${Object.entries(v.checks || {}).map(([k, ok]) => (ok ? '✅ ' : '❌ ') + esc(k)).join(' ')}<br><small>${date(v.at)}</small><br>` : ''; };
 const count = (list, s) => list.filter(x => x.status === s).length;
 const unitOptions = [['second', 'Seconds'], ['minute', 'Minutes'], ['hour', 'Hours'], ['day', 'Days'], ['week', 'Weeks'], ['month', 'Months (30 days)'], ['year', 'Years'], ['lifetime', 'Lifetime']]
   .map(([v, n]) => `<option value="${v}" ${v === 'day' ? 'selected' : ''}>${n}</option>`).join('');
@@ -168,7 +169,7 @@ const views = {
 
   pay: () => D.payments.map(p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>
     ${esc(p.method)} · BDT ${p.amount}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>
-    ${esc(p.note)}<br>${date(p.submittedAt)}${p.reason ? '<br>Reason: ' + esc(p.reason) : ''}
+    ${gwLine(p)}${esc(p.note)}<br>${date(p.submittedAt)}${p.reason ? '<br>Reason: ' + esc(p.reason) : ''}
     ${['PENDING', 'PROCESSING'].includes(p.status) ? `<button data-act="ok" data-id="${p.id}">Approve</button>
     <button class="red" data-act="no" data-id="${p.id}">Reject</button>` : ''}</div>`).join('') ||
     '<div class="card">No payments yet</div>',
@@ -177,6 +178,7 @@ const views = {
     Last result: ${esc(D.telegramStatus?.result || '—')}</p>
     <input name="token" type="password" autocomplete="off" placeholder="New bot token (blank = keep)">
     <input name="chatId" placeholder="Chat ID" value="${esc(D.telegram?.chatId)}">
+    <input name="userIds" placeholder="Allowed Telegram user IDs (blank = anyone in this chat)" value="${esc(D.telegram?.userIds)}">
     <label><input type="checkbox" name="enabled" style="width:auto" ${D.telegram?.enabled === false ? '' : 'checked'}> Notifications on</label>
     <button>Save</button><button type="button" class="alt" data-act="test">Send test</button>
     <button type="button" class="red" data-act="off">Disconnect bot</button></form>`,
@@ -404,6 +406,35 @@ render = function () {
   document.getElementById('view').insertAdjacentHTML('afterbegin',
     `<div class="hero"><i>${icon}</i><div><h2>${title}</h2><small>${sub}</small></div></div>`);
 };
+</script>
+<style>[data-tab=gw]:before{content:"\2699"}#app[data-page=gw]{--a:#00b894;--b:#48dbfb}</style>
+<script>
+tabs.gw = 'Gateway';
+pages.gw = ['🛰️', 'Payment Gateway', 'Automatic payment checking'];
+views.gw = () => {
+  const g = D.global.gateway || {}, s = D.global.gatewayStatus || {}, P = D.payments;
+  const n = f => P.filter(f).length, st = x => n(p => p.status === 'PENDING' && p.verification?.state === x);
+  const online = s.at && Date.now() - s.at < 6e5;
+  const cards = [['Total requests', P.length], ['Auto verified', n(p => p.verification?.state === 'VERIFIED')], ['Pending check', st('PENDING')], ['Manual review', st('MANUAL_REVIEW')], ['Duplicates', st('DUPLICATE')], ['Approved', count(P, 'APPROVED')], ['Rejected', count(P, 'REJECTED')]];
+  const field = (name, label, val) => `<label>${label}<input name="${name}" value="${esc(val)}"></label>`;
+  return `<div class="card">Receiver: <b>${online ? 'Connected' : 'Not connected'}</b><br>Last contact: ${s.at ? date(s.at) : 'never'}<br>Last payment event: ${s.lastPaymentAt ? date(s.lastPaymentAt) : 'never'}</div>
+  <div class="grid">${cards.map(([k, v]) => `<div class="card">${k}<b class="n">${v}</b></div>`).join('')}</div>
+  <form class="card" id="gwf"><label><input type="checkbox" name="enabled" style="width:auto" ${g.enabled ? 'checked' : ''}> Automatic checking on (you still approve each payment)</label>
+  ${field('providers', 'Payment apps to accept, separated by commas', g.providers ?? 'bkash,nagad,rocket')}
+  ${field('receiverId', 'ID of your receiver phone (same as in the Android app)', g.receiverId)}
+  ${field('timeoutMin', 'Minutes to wait before asking you to review', g.timeoutMin ?? 30)}
+  ${field('expireHours', 'Hours after which a request is too old to auto-verify', g.expireHours ?? 24)}
+  <button>Save</button><button type="button" class="alt" data-gw="1">Re-check pending</button></form>
+  <h3>Manual review</h3>` + (P.filter(p => p.status === 'PENDING' && ['MANUAL_REVIEW', 'DUPLICATE'].includes(p.verification?.state)).map(payCard).join('') || '<div class="card">Nothing to review</div>');
+};
+const payCard = p => `<div class="card"><span class="badge ${p.status}">${p.status}</span> ${esc(p.appName)}<br>${esc(p.id)}<br>${esc(p.method)} · BDT ${p.amount}<br>TrxID: ${esc(p.trxId)}<br>Sender: ${esc(p.sender)}<br>${gwLine(p)}
+<button data-act="ok" data-id="${p.id}">Approve</button><button class="red" data-act="no" data-id="${p.id}">Reject</button></div>`;
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'gwf') return;
+  const v = Object.fromEntries(new FormData(e.target));
+  run('saveGateway', { ...v, enabled: !!v.enabled }).then(r => r && alert('Saved'));
+});
+document.addEventListener('click', e => { if (e.target.closest('[data-gw]')) run('recheckPayments'); });
 </script>
 <script type="text/plain" id="dartsrc">
 // MODS PRO license + developer profile for Flutter
