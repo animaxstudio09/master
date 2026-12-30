@@ -405,6 +405,20 @@ async function verifyAndNotify(id) {
   }
 }
 
+// what happened to each receipt, shown inside the receiver app
+async function receiptResults(trxs) {
+  const want = (Array.isArray(trxs) ? trxs : []).slice(0, 30).map(t => clean(t, 40).toUpperCase());
+  if (!want.length) return {};
+  const all = Object.values((await read('paymentRequests')) || {}).sort((a, b) => (a.submittedAt || 0) - (b.submittedAt || 0));
+  return Object.fromEntries(want.map(t => {
+    const mine = all.filter(p => p.trxId === t);
+    const p = mine.find(x => x.status === 'APPROVED') || mine.pop();
+    const state = !p ? 'waiting' : p.status === 'APPROVED' ? 'success' : p.status === 'REJECTED' ? 'rejected'
+      : ['MANUAL_REVIEW', 'DUPLICATE'].includes(p.verification?.state) ? 'review' : 'checking';
+    return [t, state];
+  }));
+}
+
 async function receiverEvent(request) {
   const raw = await request.text();
   if (!ENV.RECEIVER_SECRET || raw.length > 2000) fail('Rejected', 401);
@@ -418,7 +432,7 @@ async function receiverEvent(request) {
   await limit('rateReceiver', who, 600);
   let b; try { b = JSON.parse(raw); } catch { fail('Bad JSON'); }
   await patch({ at: Date.now(), receiverId: who }, 'systemSettings/gatewayStatus');
-  if (b.type === 'heartbeat') return { ok: true };
+  if (b.type === 'heartbeat') return { ok: true, results: await receiptResults(b.trx) };
   const ev = {
     eventId: clean(b.eventId, 64), provider: clean(b.provider, 20).toLowerCase(), trxId: clean(b.trxId, 40).toUpperCase().replace(/[^A-Z0-9]/g, ''),
     amount: Number(b.amount), currency: clean(b.currency, 3), sender: clean(b.sender, 20), paidAt: Number(b.paidAt), receiverId: who, receivedAt: Date.now()
@@ -429,7 +443,7 @@ async function receiverEvent(request) {
     : old.amount === ev.amount && old.provider === ev.provider && old.sender === ev.sender ? undefined : { ...old, conflict: true });
   await patch({ lastPaymentAt: Date.now() }, 'systemSettings/gatewayStatus');
   for (const [id, p] of Object.entries((await read('paymentRequests')) || {})) if (p.trxId === ev.trxId && p.status === 'PENDING') await verifyAndNotify(id);
-  return { ok: true };
+  return { ok: true, results: await receiptResults([ev.trxId]) };
 }
 
 const admin = {
