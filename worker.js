@@ -240,6 +240,7 @@ async function telegramUpdate(update) {
   const token = await open(t.token);
   if (update?.message) return telegramCommand(update.message, t, token);
   const q = update?.callback_query;
+  if (q && t.userIds && !list(t.userIds).includes(String(q.from?.id))) return tg(token, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Not allowed', show_alert: true });
   if (!q?.message) return;
   const answer = (text, alert = false) => tg(token, 'answerCallbackQuery', { callback_query_id: q.id, text: String(text || '').slice(0, 190), show_alert: alert });
   const where = { chat_id: q.message.chat.id, message_id: q.message.message_id };
@@ -320,7 +321,90 @@ function period(d) {
   return { lifetime: false, trialEndsAt: now + Math.round(ms) };
 }
 
+// ===== Payment verification gateway. It never activates a license: only decidePayment does. =====
+const gwConfig = async () => ({ enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', timeoutMin: 30, expireHours: 24, ...(await read('systemSettings/gateway')) });
+const list = v => String(v || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+const last11 = v => String(v || '').replace(/\D/g, '').slice(-11);
+
+async function verify(id) {
+  const g = await gwConfig(), p = await read('paymentRequests/' + id);
+  if (!g.enabled || p?.status !== 'PENDING') return null;
+  const ev = await read('gatewayEvidence/' + p.trxId);
+  const age = Date.now() - p.submittedAt, expire = g.expireHours * 36e5;
+  let state = 'PENDING', reason = 'Waiting for payment evidence', checks = {};
+  if (ev) {
+    const all = Object.entries((await read('paymentRequests')) || {});
+    const used = await read('approvedTransactions/' + p.trxId);
+    checks = {
+      source: list(g.providers).includes(ev.provider) && String(p.method).toLowerCase().includes(ev.provider),
+      transaction: !ev.conflict && (!used || used === id) && !all.some(([k, o]) => k !== id && o.trxId === p.trxId && o.status !== 'REJECTED'),
+      amount: ev.currency === 'BDT' && p.expected > 0 && ev.amount === p.expected && p.amount === p.expected,
+      sender: !!ev.sender && last11(ev.sender) === last11(p.sender),
+      request: age <= expire && Math.abs(p.submittedAt - ev.paidAt) <= expire
+    };
+    const failed = Object.keys(checks).filter(k => !checks[k]);
+    state = !failed.length ? 'VERIFIED' : !checks.transaction ? 'DUPLICATE' : 'MANUAL_REVIEW';
+    // reserve the transaction only after every check passed
+    if (state === 'VERIFIED' && !(await tx('gatewayClaims/' + p.trxId, v => !v || v === id ? id : undefined)).ok) state = 'DUPLICATE';
+    reason = state === 'VERIFIED' ? '' : 'Failed: ' + (failed.join(', ') || 'transaction already claimed');
+  } else if (age > g.timeoutMin * 6e4) {
+    state = 'MANUAL_REVIEW'; reason = 'No payment evidence received in time';
+  }
+  if (p.verification?.state === state && p.verification?.reason === reason) return p.verification;
+  const v = { state, reason, checks, at: Date.now() };
+  await patch({ [`paymentRequests/${id}/verification`]: v, [`clients/${p.clientId}/lastPayment/verification`]: state });
+  await log('VERIFY_' + state, 'gateway', p.clientId, id);
+  return v;
+}
+
+async function verifyAndNotify(id) {
+  const before = (await read(`paymentRequests/${id}/verification/state`));
+  const v = await verify(id);
+  if (v && v.state !== 'PENDING' && v.state !== before) {
+    await notify(`MODS PRO — AUTO CHECK: ${v.state}\nPayment Request ID: ${id}\n${v.reason || 'All checks matched. Waiting for your approval.'}`, payButtons(id));
+  }
+}
+
+async function receiverEvent(request) {
+  const raw = await request.text();
+  if (!ENV.RECEIVER_SECRET || raw.length > 2000) fail('Rejected', 401);
+  const h = n => request.headers.get(n) || '';
+  const who = h('X-Receiver-Id'), ts = h('X-Timestamp'), sig = h('X-Signature').toLowerCase();
+  const key = await crypto.subtle.importKey('raw', enc.encode(ENV.RECEIVER_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const bytes = /^[a-f0-9]{64}$/.test(sig) && new Uint8Array(sig.match(/../g).map(x => parseInt(x, 16)));
+  if (!bytes || !(Math.abs(Date.now() - Number(ts)) < 3e5) || !await crypto.subtle.verify('HMAC', key, bytes, enc.encode(`${who}.${ts}.${raw}`))) fail('Bad signature', 401);
+  const g = await gwConfig();
+  if (!g.receiverId || who !== g.receiverId) fail('Unknown receiver', 403);
+  await limit('rateReceiver', who, 600);
+  let b; try { b = JSON.parse(raw); } catch { fail('Bad JSON'); }
+  await patch({ at: Date.now(), receiverId: who }, 'systemSettings/gatewayStatus');
+  if (b.type === 'heartbeat') return { ok: true };
+  const ev = {
+    eventId: clean(b.eventId, 64), provider: clean(b.provider, 20).toLowerCase(), trxId: clean(b.trxId, 40).toUpperCase().replace(/[^A-Z0-9]/g, ''),
+    amount: Number(b.amount), currency: clean(b.currency, 3), sender: clean(b.sender, 20), paidAt: Number(b.paidAt), receiverId: who, receivedAt: Date.now()
+  };
+  if (!ev.eventId || ev.trxId.length < 6 || !(ev.amount > 0) || !(ev.paidAt > 0)) fail('Missing payment fields');
+  // first evidence wins; repeats change nothing, contradictions are flagged
+  await tx('gatewayEvidence/' + ev.trxId, old => !old ? ev
+    : old.amount === ev.amount && old.provider === ev.provider && old.sender === ev.sender ? undefined : { ...old, conflict: true });
+  await patch({ lastPaymentAt: Date.now() }, 'systemSettings/gatewayStatus');
+  for (const [id, p] of Object.entries((await read('paymentRequests')) || {})) if (p.trxId === ev.trxId && p.status === 'PENDING') await verifyAndNotify(id);
+  return { ok: true };
+}
+
 const admin = {
+  async saveGateway(d, uid) {
+    await write('systemSettings/gateway', {
+      enabled: d.enabled === true, providers: list(d.providers).join(','), receiverId: clean(d.receiverId, 40),
+      timeoutMin: Math.min(1440, Math.max(5, Number(d.timeoutMin) || 30)), expireHours: Math.min(168, Math.max(1, Number(d.expireHours) || 24))
+    });
+    await log('GATEWAY_SAVED', uid);
+    return { ok: true };
+  },
+  async recheckPayments() {
+    for (const [id, p] of Object.entries((await read('paymentRequests')) || {})) if (p.status === 'PENDING') await verifyAndNotify(id);
+    return { ok: true };
+  },
   async createClient(d, uid) {
     const name = clean(d.name), appName = clean(d.appName);
     if (!name || !appName) fail('Name and app name are required');
@@ -454,16 +538,31 @@ const admin = {
       await tx(trx, v => v === id ? null : undefined);
     }
     const status = approve ? 'APPROVED' : 'REJECTED';
-    const days = p.plan?.days;
-    if (approve && days) await tx(`clients/${p.clientId}/license/trialEndsAt`, v => Math.max(Date.now(), Number(v) || 0) + days * 864e5);
+    const days = p.plan?.days, licPath = `clients/${p.clientId}/license`;
+    if (approve) {
+      // extend and remember the payment in ONE write, so a retry cannot add time twice
+      const done = await tx(licPath, l => !l || l.applied?.[id] ? undefined : {
+        ...l, applied: { ...l.applied, [id]: true },
+        ...(days ? { trialEndsAt: Math.max(Date.now(), Number(l.trialEndsAt) || 0) + days * 864e5 } : { lifetime: true })
+      });
+      if (!done.ok && !done.value?.applied?.[id]) {
+        await write(`paymentRequests/${id}/status`, 'PENDING');
+        fail('Could not update the license, try again', 503);
+      }
+    } else {
+      if (await read(`${licPath}/applied/${id}`)) {
+        await write(`paymentRequests/${id}/status`, 'PENDING');
+        fail('Time was already added for this payment. Press Approve to finish.', 409);
+      }
+      await tx('gatewayClaims/' + p.trxId, v => v === id ? null : undefined);
+    }
     await patch({
       [`paymentRequests/${id}/status`]: status,
       [`paymentRequests/${id}/decidedBy`]: uid,
       [`paymentRequests/${id}/decidedAt`]: Date.now(),
       [`paymentRequests/${id}/reason`]: reason || null,
       [`clients/${p.clientId}/pendingPayment`]: null,
-      [`clients/${p.clientId}/lastPayment`]: { id, status, reason: reason || null },
-      ...(approve && !days && { [`clients/${p.clientId}/license/lifetime`]: true })
+      [`clients/${p.clientId}/lastPayment`]: { id, status, reason: reason || null }
     });
     await log('PAYMENT_' + status, uid, p.clientId, id);
     return { status };
@@ -482,7 +581,8 @@ const admin = {
         token: token ? await seal(token) : old.token,
         masked: token ? '••••' + token.slice(-4) : old.masked,
         chatId,
-        enabled: d.enabled !== false
+        enabled: d.enabled !== false,
+        userIds: d.userIds === undefined ? old.userIds || null : list(d.userIds).join(',')
       });
       await connectButtons(origin);
     }
@@ -529,7 +629,7 @@ const admin = {
       payments: Object.entries(payments || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0)),
       logs: logEntries,
       global: global || {},
-      telegram: t ? { masked: t.masked, chatId: t.chatId, enabled: t.enabled } : null,
+      telegram: t ? { masked: t.masked, chatId: t.chatId, enabled: t.enabled, userIds: t.userIds } : null,
       telegramStatus: last
     };
   }
@@ -578,6 +678,7 @@ async function checkLicense(id, device) {
 // A second admin panel, run from your own Telegram chat
 async function telegramCommand(msg, t, token) {
   if (String(msg.chat.id) !== String(t.chatId)) return;  // only your configured chat
+  if (t.userIds && !list(t.userIds).includes(String(msg.from?.id))) return;
   const send = text => tg(token, 'sendMessage', { chat_id: msg.chat.id, text });
   const text = String(msg.text || '').trim();
   const cmd = text.split(/\s+/)[0].toLowerCase();
@@ -655,6 +756,7 @@ async function submitPayment(b, ip) {
     sender: clean(b.sender, 20),
     note: clean(b.note, 200),
     status: 'PENDING',
+    expected: q.final,
     submittedAt: Date.now()
   };
   if (!p.method || p.trxId.length < 6 || !(p.amount > 0) || !/^\+?\d{11,14}$/.test(p.sender)) {
@@ -670,9 +772,10 @@ async function submitPayment(b, ip) {
     [`paymentRequests/${id}`]: p,
     [`clients/${clientId}/lastPayment`]: { id, status: 'PENDING' }
   });
+  const v = await verify(id).catch(() => null);  // a gateway error leaves it for manual review
   const price = q.final;
   await notify(
-    `MODS PRO — NEW PAYMENT REQUEST\nClient ID: ${clientId}\nApplication: ${p.appName}\nPayment Request ID: ${id}\nMethod: ${p.method}\nTransaction ID: ${p.trxId}\nAmount: BDT ${p.amount}${price && p.amount !== price ? ` ⚠️ (price is BDT ${price})` : ''}\nSender: ${p.sender}\n${q.code ? `Promo: ${q.code} (BDT ${q.price} - ${q.discount} = ${q.final})\n` : ''}Status: PENDING VERIFICATION\nটাকা এসেছে কিনা মিলিয়ে তারপর চাপুন।`,
+    `MODS PRO — NEW PAYMENT REQUEST\nClient ID: ${clientId}\nApplication: ${p.appName}\nPayment Request ID: ${id}\nMethod: ${p.method}\nTransaction ID: ${p.trxId}\nAmount: BDT ${p.amount}${price && p.amount !== price ? ` ⚠️ (price is BDT ${price})` : ''}\nSender: ${p.sender}\n${q.code ? `Promo: ${q.code} (BDT ${q.price} - ${q.discount} = ${q.final})\n` : ''}Status: PENDING VERIFICATION\nAuto check: ${v?.state || 'OFF'}\nটাকা এসেছে কিনা মিলিয়ে তারপর চাপুন।`,
     payButtons(id)
   );
   return { paymentId: id, status: 'PENDING' };
@@ -721,6 +824,7 @@ export default {
         await telegramUpdate(await request.json().catch(() => null)).catch(e => console.error('telegram', e));
         return reply({ ok: true });
       }
+      if (path === 'receiver/event' && request.method === 'POST') return reply(await receiverEvent(request));
       if (path === 'checkLicense') {
         return reply(await checkLicense(url.searchParams.get('clientId') || '', url.searchParams.get('device') || ''));
       }
