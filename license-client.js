@@ -172,6 +172,13 @@
   .paying .feats{padding:3px}
   .field.wrong{border-color:#ff2d55;animation:shake .35s 2}@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
   .feats{padding:9px 4px;border:1.5px solid #7c3aed;background:#14063acc;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,12px 100%,0 50%)}
+  .word{width:min(290px,100%)}.word>svg{stroke:none!important;display:block;width:100%;height:auto;filter:drop-shadow(0 0 9px #a855f7aa)}
+  .paying .word{width:min(225px,64%)}.paying .emblem{width:92px}.wrap.paying .brand{gap:2px}
+  .sign{display:flex;align-items:center;justify-content:center;gap:8px;opacity:1}
+  .sign i{width:52px;height:2px;background:linear-gradient(90deg,transparent,#d946ef)}.sign i:last-child{transform:scaleX(-1)}
+  .sign svg{width:20px;height:20px;color:#ffd21f;filter:drop-shadow(0 0 5px #ffd21f);animation:float 3s ease-in-out infinite}
+  .sign span{font:italic 800 14px system-ui;letter-spacing:.06em;background:linear-gradient(90deg,#c084fc,#fff,#f0abfc,#c084fc) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sweep2 4s linear infinite}
+  @keyframes sweep2{to{background-position:-250% 0}}
   .typing .warn,.typing~.fx{display:none}.typing .glow{display:none}
   @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important}.fx{display:none}}`;
 
@@ -229,7 +236,8 @@
   // text typed in the panel is shown only in the language it was written in
   const own = (text, fallback) => text && /[\u0980-\u09FF]/.test(text) === (lang === 'bn') ? text : fallback;
 
-  const EMBLEM = `<svg viewBox="0 0 150 100"><g fill="#7e22ce" stroke="#e9b8ff" stroke-width="1"><path id="w" d="M48 40L4 16l14 22-12-2 18 18-10 1 22 13-6 3 24 8z"/><use href="#w" transform="matrix(-1 0 0 1 150 0)"/></g><path d="M75 4l33 12v34c0 24-18 38-33 46-15-8-33-22-33-46V16z" fill="#23084f" stroke="#e9d5ff" stroke-width="3"/><path d="M55 64l-4-30 14 12 10-20 10 20 14-12-4 30z" fill="#ffc21f" stroke="#fff1a8" stroke-width="1.5"/><path d="M56 69h38v6H56z" fill="#ffc21f"/></svg>`;
+  const EMBLEM = `<svg viewBox="0 0 150 100"><defs><linearGradient id="eg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6a8"/><stop offset="0.5" stop-color="#ffc21f"/><stop offset="1" stop-color="#d97706"/></linearGradient><linearGradient id="es" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="0.5" stop-color="#a5a0c8"/><stop offset="1" stop-color="#f5f3ff"/></linearGradient><linearGradient id="ew" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0abfc"/><stop offset="0.5" stop-color="#9333ea"/><stop offset="1" stop-color="#3b0764"/></linearGradient><linearGradient id="ei" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b21b6"/><stop offset="1" stop-color="#12032e"/></linearGradient></defs><g id="wg" fill="url(#ew)" stroke="#f5d0fe" stroke-width=".8"><path d="M50 36C35 30 18 24 3 10c2 17 14 30 45 37z"/><path d="M49 49C35 48 20 43 9 34c4 16 18 26 42 27z"/><path d="M52 63c-12 1-24-2-33-8 6 14 19 22 39 19z"/></g><use href="#wg" transform="matrix(-1 0 0 1 150 0)"/><path d="M75 2l35 12v35c0 24-19 39-35 49-16-10-35-25-35-49V14z" fill="url(#es)"/><path d="M75 8l29 10v31c0 19-15 32-29 41-14-9-29-22-29-41V18z" fill="url(#ei)" stroke="#c084fc" stroke-width="1.5"/><g fill="url(#eg)" stroke="#7c2d12" stroke-width=".8"><path d="M57 62l-6-31 14 13 10-21 10 21 14-13-6 31z"/><path d="M57 66h36l-2 8H59z"/><circle cx="51" cy="30" r="3.5"/><circle cx="75" cy="22" r="4"/><circle cx="99" cy="30" r="3.5"/></g><path d="M75 46l6 8-6 7-6-7z" fill="#e11d48" stroke="#fecdd3"/></svg>`;
+  const WORDMARK = `<svg viewBox="0 0 270 84" role="img" aria-label="MODS PRO, Premium Apps and More"><defs><linearGradient id="ts" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="0.5" stop-color="#f4f2ff"/><stop offset="0.52" stop-color="#aaa4cc"/><stop offset="1" stop-color="#fff"/></linearGradient><linearGradient id="tp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbc2ff"/><stop offset="0.5" stop-color="#e23cf5"/><stop offset="0.52" stop-color="#8b14c9"/><stop offset="1" stop-color="#d05cff"/></linearGradient></defs><g font-family="system-ui,sans-serif" font-weight="900" font-style="italic" font-size="49" text-anchor="middle"><text x="133" y="49" textLength="250" lengthAdjust="spacingAndGlyphs" fill="#4c0d86" stroke="#4c0d86" stroke-width="8" stroke-linejoin="round">MODS PRO</text><text x="133" y="45" textLength="250" lengthAdjust="spacingAndGlyphs" stroke="#180331" stroke-width="4" paint-order="stroke" fill="url(#ts)">MODS <tspan fill="url(#tp)">PRO</tspan></text></g><path d="M38 60h194l12 11-12 11H38L26 71z" fill="#1e0750" stroke="#a855f7" stroke-width="1.5"/><path d="M4 71h18M248 71h18" stroke="#d946ef" stroke-width="3"/><text x="135" y="75.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700" letter-spacing=".8" fill="#fff">PREMIUM APPS &amp; MORE</text></svg>`;
 
   const hide = () => { box?.remove(); box = shown = null; };
   function announce(ann) {
@@ -314,7 +322,7 @@
     const emblem = add('div', 'emblem', '', brand);
     if (t.logo) pic(t.logo, emblem); else emblem.innerHTML = EMBLEM;
     markup('orbit', '<u style="left:6%;top:12%">✦</u><u style="right:4%;top:30%">✦</u><u style="left:45%;bottom:-6px">✦</u>', emblem);
-    markup('', '<b>MODS <em>PRO</em></b><small>— Premium Apps &amp; More —</small>', brand);
+    markup('word', WORDMARK, brand);
     if (cfg) wrap.classList.add('paying'); else add('div', 'warn', '!', wrap);
     const alertBox = add('div', 'panel alert', '', add('div', 'glow', '', wrap));
     markup('shield', ICON.lock, alertBox);
@@ -328,7 +336,7 @@
     const fallback = kind === 'expired' && !cfg ? noPay : msg;
     add('p', '', kind === 'expired' ? own(t.subtitle, fallback) : fallback, info);
     if (kind === 'pending') add('div', 'load', '', info);
-    if (kind === 'expired' && d?.payment?.status === 'REJECTED') add('div', 'bad', L.rejected + d.payment.reason, wrap);
+    if (kind === 'expired' && d?.payment?.status === 'REJECTED') add('div', 'bad', L.rejected + (lang === 'en' && /[\u0980-\u09FF]/.test(d.payment.reason) ? 'Transaction ID or amount did not match' : d.payment.reason), wrap);
     if (d?.contact) {
       const l = add('a', 'gbtn gold', '', wrap); l.innerHTML = ICON.help + '<span></span><b>›</b>';
       l.querySelector('span').textContent = d.contact.text; l.href = d.contact.url; l.target = '_blank'; l.rel = 'noopener';
@@ -344,7 +352,9 @@
     }
     markup('feats', ['bolt', 'safe', 'help'].map((k, i) => `<div>${ICON[k]}<span>${L.feats[i]}</span></div>`).join(''), wrap);
     if (t.support) add('p', 'foot', t.support, wrap);
-    add('p', 'foot', t.footer || 'Made by Mods Pro', wrap);
+    const foot = add('p', 'foot sign', '', wrap);
+    foot.innerHTML = '<i></i>' + ICON.crown + '<span></span><i></i>';
+    foot.querySelector('span').textContent = t.footer || 'Made by Mods Pro';
   }
   function payForm(cfg, pr, t, wrap, add, markup, L) {
     const m = cfg.methods[0];  // only the method selected in the master panel
