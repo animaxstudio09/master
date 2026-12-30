@@ -493,7 +493,7 @@
       if (d.allowed) { announce(d.announcement); return hide(); }
       if (d.status === 'SUSPENDED') screen('suspended', { design: d.design });
       else if (d.status === 'DEVICE_BLOCKED') screen('device', { contact: d.contact });
-      else if (d.payment?.status === 'PENDING') { screen('pending', { payment: d.payment }); timer = setTimeout(check, 20000); }
+      else if (d.payment?.status === 'PENDING') { screen('pending', { payment: d.payment }); timer = setTimeout(check, 4000); }
       else screen('expired', d);
     } catch {
       let c; try { c = JSON.parse(localStorage.getItem(store)); } catch {}
