@@ -274,7 +274,7 @@ async function telegramUpdate(update) {
     }
     if (action === 'ok' || action === 'no') {
       const r = await admin.decidePayment(
-        { paymentId: id, approve: action === 'ok', reason: action === 'ok' ? '' : 'Transaction ID বা টাকার পরিমাণ মেলেনি' },
+        { paymentId: id, approve: action === 'ok', reason: action === 'ok' ? '' : 'Transaction ID or amount did not match' },
         'telegram:' + q.from.id
       );
       await refresh();
