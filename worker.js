@@ -262,7 +262,8 @@ async function telegramUpdate(update) {
   try {
     if (action === 'askok' || action === 'askno') {
       const p = await read('paymentRequests/' + id);
-      if (p?.status !== 'PENDING' && p?.status !== 'PROCESSING') {
+      const ok0 = action === 'askok';
+      if (p?.status !== 'PENDING' && p?.status !== 'PROCESSING' && !(ok0 && p?.status === 'REJECTED')) {
         await refresh();
         return answer('Already decided');
       }
@@ -357,9 +358,31 @@ async function verify(id) {
   return v;
 }
 
+// Auto decision for prices up to this amount (BDT). Returns 'APPROVED', 'REJECTED' or null.
+const AUTO_APPROVE_MAX = 500;
+async function autoDecide(id, v) {
+  if (!v || v.state === 'PENDING') return null;
+  const p = await read('paymentRequests/' + id);
+  if (p?.status !== 'PENDING' || !(p.expected > 0) || p.expected > AUTO_APPROVE_MAX) return null;
+  const approve = v.state === 'VERIFIED';
+  // evidence without a sender number cannot be judged: leave it to the admin
+  const ev = await read('gatewayEvidence/' + p.trxId);
+  if (!approve && ev && !ev.sender) return null;
+  try {
+    const r = await admin.decidePayment({ paymentId: id, approve, reason: approve ? '' : 'Payment did not match. Check the Transaction ID, amount and sender number, then submit again.' }, 'auto');
+    return r.status;
+  } catch (e) {
+    console.error('autoDecide', e);  // stays pending for manual decision
+    return null;
+  }
+}
+
 async function verifyAndNotify(id) {
   const before = (await read(`paymentRequests/${id}/verification/state`));
   const v = await verify(id);
+  const auto = await autoDecide(id, v);
+  if (auto) return notify(`MODS PRO — AUTO ${auto}\nPayment Request ID: ${id}\n${v.reason}`,
+    auto === 'REJECTED' ? { inline_keyboard: [[{ text: '✔️ তবুও Approve', callback_data: 'askok:' + id }]] } : undefined);
   if (v && v.state !== 'PENDING' && v.state !== before) {
     await notify(`MODS PRO — AUTO CHECK: ${v.state}\nPayment Request ID: ${id}\n${v.reason || 'All checks matched. Waiting for your approval.'}`, payButtons(id));
   }
@@ -523,15 +546,18 @@ const admin = {
     const id = String(d.paymentId || ''), approve = d.approve === true, reason = clean(d.reason, 300);
     if (!validId(id)) fail('Bad payment ID');
     if (!approve && !reason) fail('Give a rejection reason');
+    let was;
     const lock = await tx('paymentRequests/' + id, p => {
+      was = p?.status;
       const stale = p?.status === 'PROCESSING' && Date.now() - (p.lockedAt || 0) > 60000;
-      return p && (p.status === 'PENDING' || stale) ? { ...p, status: 'PROCESSING', lockedAt: Date.now() } : undefined;
+      // a rejected payment can still be approved by the admin
+      return p && (p.status === 'PENDING' || stale || (approve && p.status === 'REJECTED')) ? { ...p, status: 'PROCESSING', lockedAt: Date.now() } : undefined;
     });
     if (!lock.ok) fail('Already decided or in progress', 409);
     const p = lock.value, trx = 'approvedTransactions/' + p.trxId;
     if (approve) {
       if (!(await tx(trx, v => v === null || v === id ? id : undefined)).ok) {
-        await write(`paymentRequests/${id}/status`, 'PENDING');
+        await write(`paymentRequests/${id}/status`, was === 'REJECTED' ? 'REJECTED' : 'PENDING');
         fail('This transaction already activated a license', 409);
       }
     } else {
@@ -546,23 +572,27 @@ const admin = {
         ...(days ? { trialEndsAt: Math.max(Date.now(), Number(l.trialEndsAt) || 0) + days * 864e5 } : { lifetime: true })
       });
       if (!done.ok && !done.value?.applied?.[id]) {
-        await write(`paymentRequests/${id}/status`, 'PENDING');
+        await write(`paymentRequests/${id}/status`, was === 'REJECTED' ? 'REJECTED' : 'PENDING');
         fail('Could not update the license, try again', 503);
       }
     } else {
       if (await read(`${licPath}/applied/${id}`)) {
-        await write(`paymentRequests/${id}/status`, 'PENDING');
+        await write(`paymentRequests/${id}/status`, was === 'REJECTED' ? 'REJECTED' : 'PENDING');
         fail('Time was already added for this payment. Press Approve to finish.', 409);
       }
       await tx('gatewayClaims/' + p.trxId, v => v === id ? null : undefined);
     }
+    const pend = await read(`clients/${p.clientId}/pendingPayment`);
     await patch({
       [`paymentRequests/${id}/status`]: status,
       [`paymentRequests/${id}/decidedBy`]: uid,
       [`paymentRequests/${id}/decidedAt`]: Date.now(),
       [`paymentRequests/${id}/reason`]: reason || null,
-      [`clients/${p.clientId}/pendingPayment`]: null,
-      [`clients/${p.clientId}/lastPayment`]: { id, status, reason: reason || null }
+      // do not disturb a newer request the client has already submitted
+      ...((!pend || pend === id) && {
+        [`clients/${p.clientId}/pendingPayment`]: null,
+        [`clients/${p.clientId}/lastPayment`]: { id, status, reason: reason || null }
+      })
     });
     await log('PAYMENT_' + status, uid, p.clientId, id);
     return { status };
@@ -773,10 +803,11 @@ async function submitPayment(b, ip) {
     [`clients/${clientId}/lastPayment`]: { id, status: 'PENDING' }
   });
   const v = await verify(id).catch(() => null);  // a gateway error leaves it for manual review
+  const auto = await autoDecide(id, v);
   const price = q.final;
   await notify(
-    `MODS PRO — NEW PAYMENT REQUEST\nClient ID: ${clientId}\nApplication: ${p.appName}\nPayment Request ID: ${id}\nMethod: ${p.method}\nTransaction ID: ${p.trxId}\nAmount: BDT ${p.amount}${price && p.amount !== price ? ` ⚠️ (price is BDT ${price})` : ''}\nSender: ${p.sender}\n${q.code ? `Promo: ${q.code} (BDT ${q.price} - ${q.discount} = ${q.final})\n` : ''}Status: PENDING VERIFICATION\nAuto check: ${v?.state || 'OFF'}\nটাকা এসেছে কিনা মিলিয়ে তারপর চাপুন।`,
-    payButtons(id)
+    `MODS PRO — NEW PAYMENT REQUEST\nClient ID: ${clientId}\nApplication: ${p.appName}\nPayment Request ID: ${id}\nMethod: ${p.method}\nTransaction ID: ${p.trxId}\nAmount: BDT ${p.amount}${price && p.amount !== price ? ` ⚠️ (price is BDT ${price})` : ''}\nSender: ${p.sender}\n${q.code ? `Promo: ${q.code} (BDT ${q.price} - ${q.discount} = ${q.final})\n` : ''}Status: ${auto ? 'AUTO ' + auto : 'PENDING VERIFICATION'}\nAuto check: ${v?.state || 'OFF'}${auto ? '' : '\\nটাকা এসেছে কিনা মিলিয়ে তারপর চাপুন।'}`,
+    auto === 'APPROVED' ? undefined : auto ? { inline_keyboard: [[{ text: '✔️ তবুও Approve', callback_data: 'askok:' + id }]] } : payButtons(id)
   );
   return { paymentId: id, status: 'PENDING' };
 }
@@ -801,6 +832,13 @@ async function adminId(request) {
 }
 
 export default {
+  // Cron Trigger: rejects small payments that got no evidence within the gateway timeout
+  async scheduled(event, env) {
+    ENV = env;
+    for (const [id, p] of Object.entries((await read('paymentRequests')) || {})) {
+      if (p.status === 'PENDING') await verifyAndNotify(id);
+    }
+  },
   async fetch(request, env) {
     ENV = env;
     const url = new URL(request.url);
