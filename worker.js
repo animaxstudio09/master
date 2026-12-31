@@ -326,13 +326,7 @@ function period(d) {
 }
 
 // ===== Payment verification gateway. It never activates a license: only decidePayment does. =====
-const gwConfig = async () => {
-  const g = (await read('systemSettings/gateway')) || {};
-  return { enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', expireHours: 24, onTimeout: 'reject', autoMax: 500, ...g,
-    timeoutSec: g.timeoutSec || (g.timeoutMin ? g.timeoutMin * 60 : 60) };
-};
-// the receiver phone sends a heartbeat every minute
-const receiverOnline = async () => Date.now() - ((await read('systemSettings/gatewayStatus'))?.at || 0) < 18e4;
+const gwConfig = async () => ({ enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', autoMax: 500, windowMin: 5, ...(await read('systemSettings/gateway')) });
 const list = v => String(v || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
 // 11-digit mobile number; drops +88 and the extra check digit of a 12-digit Rocket number
 const last11 = v => {
@@ -344,7 +338,7 @@ async function verify(id) {
   const g = await gwConfig(), p = await read('paymentRequests/' + id);
   if (!g.enabled || p?.status !== 'PENDING') return null;
   const ev = await read('gatewayEvidence/' + p.trxId);
-  const age = Date.now() - p.submittedAt, expire = g.expireHours * 36e5;
+  const age = Date.now() - p.submittedAt, range = g.windowMin * 6e4;
   let state = 'PENDING', reason = 'Waiting for payment evidence', checks = {};
   if (ev) {
     const all = Object.entries((await read('paymentRequests')) || {});
@@ -354,14 +348,14 @@ async function verify(id) {
       transaction: !ev.conflict && (!used || used === id) && !all.some(([k, o]) => k !== id && o.trxId === p.trxId && o.status !== 'REJECTED'),
       amount: ev.currency === 'BDT' && p.expected > 0 && ev.amount === p.expected && p.amount === p.expected,
       sender: !!ev.sender && last11(ev.sender) === last11(p.sender),
-      request: age <= expire && Math.abs(p.submittedAt - ev.paidAt) <= expire
+      request: Math.abs(p.submittedAt - ev.paidAt) <= range
     };
     const failed = Object.keys(checks).filter(k => !checks[k]);
     state = !failed.length ? 'VERIFIED' : !checks.transaction ? 'DUPLICATE' : 'MANUAL_REVIEW';
     // reserve the transaction only after every check passed
     if (state === 'VERIFIED' && !(await tx('gatewayClaims/' + p.trxId, v => !v || v === id ? id : undefined)).ok) state = 'DUPLICATE';
     reason = state === 'VERIFIED' ? '' : 'Failed: ' + (failed.join(', ') || 'transaction already claimed');
-  } else if (age > g.timeoutSec * 1000) {
+  } else if (age > range) {
     state = 'MANUAL_REVIEW'; reason = 'No payment evidence received in time';
   }
   if (p.verification?.state === state && p.verification?.reason === reason) return p.verification;
@@ -376,18 +370,13 @@ async function autoDecide(id, v) {
   if (!v || v.state === 'PENDING') return null;
   const p = await read('paymentRequests/' + id);
   const g = await gwConfig();
-  if (p?.status !== 'PENDING' || !(p.expected > 0) || p.expected > g.autoMax) return null;
   const approve = v.state === 'VERIFIED';
+  if (p?.status !== 'PENDING' || !(p.expected > 0) || (approve && p.expected > g.autoMax)) return null;
   let reason = '';
   if (!approve) {
     const ev = await read('gatewayEvidence/' + p.trxId);
-    if (!ev) {
-      // No SMS is not proof of a fake payment: reject only if you chose it AND the phone is online
-      // reject only after this receiver has proved it can read payment messages, and while it is online
-      if (g.onTimeout !== 'reject' || !(await receiverOnline()) || !(await read('systemSettings/gatewayStatus'))?.lastPaymentAt) return null;
-    } else if (!ev.sender || (v.checks?.transaction && v.checks?.amount && v.checks?.sender)) {
-      return null; // cannot be judged automatically
-    }
+    // cannot be judged: an SMS without a sender number, or a method that is not a mobile wallet
+    if ((ev && !ev.sender) || !/bkash|nagad|rocket/i.test(p.method)) return null;
     reason = 'Payment did not match. Check the Transaction ID, amount and sender number, then submit again.';
   }
   try {
@@ -424,6 +413,23 @@ async function receiptResults(trxs) {
   }));
 }
 
+// an SMS that arrives after the automatic rejection still approves a payment that matches completely
+async function approveLate(id, p) {
+  const g = await gwConfig(), ev = await read('gatewayEvidence/' + p.trxId);
+  const ok = g.enabled && p.status === 'REJECTED' && p.decidedBy === 'auto' && ev && !ev.conflict
+    && list(g.providers).includes(ev.provider) && String(p.method).toLowerCase().includes(ev.provider)
+    && ev.currency === 'BDT' && p.expected > 0 && p.expected <= g.autoMax && ev.amount === p.expected && p.amount === p.expected
+    && !!ev.sender && last11(ev.sender) === last11(p.sender)
+    && Math.abs(p.submittedAt - ev.paidAt) <= g.windowMin * 6e4;
+  if (!ok) return;
+  try {
+    await admin.decidePayment({ paymentId: id, approve: true }, 'auto');
+    await notify(`MODS PRO — AUTO APPROVED (SMS দেরিতে এসেছে)\nPayment Request ID: ${id}`);
+  } catch (e) {
+    console.error('approveLate', e);
+  }
+}
+
 async function receiverEvent(request) {
   const raw = await request.text();
   if (!ENV.RECEIVER_SECRET || raw.length > 2000) fail('Rejected', 401);
@@ -447,7 +453,11 @@ async function receiverEvent(request) {
   await tx('gatewayEvidence/' + ev.trxId, old => !old ? ev
     : old.amount === ev.amount && old.provider === ev.provider && old.sender === ev.sender ? undefined : { ...old, conflict: true });
   await patch({ lastPaymentAt: Date.now() }, 'systemSettings/gatewayStatus');
-  for (const [id, p] of Object.entries((await read('paymentRequests')) || {})) if (p.trxId === ev.trxId && p.status === 'PENDING') await verifyAndNotify(id);
+  for (const [id, p] of Object.entries((await read('paymentRequests')) || {})) {
+    if (p.trxId !== ev.trxId) continue;
+    if (p.status === 'PENDING') await verifyAndNotify(id);
+    else await approveLate(id, p);
+  }
   return { ok: true, results: await receiptResults([ev.trxId]) };
 }
 
@@ -455,9 +465,8 @@ const admin = {
   async saveGateway(d, uid) {
     await write('systemSettings/gateway', {
       enabled: d.enabled === true, providers: list(d.providers).join(','), receiverId: clean(d.receiverId, 40),
-      timeoutSec: Math.min(86400, Math.max(15, Number(d.timeoutSec) || 60)),
-      onTimeout: d.onTimeout === 'review' ? 'review' : 'reject',
-      autoMax: Math.max(0, Number(d.autoMax ?? 500) || 0), expireHours: Math.min(168, Math.max(1, Number(d.expireHours) || 24))
+      windowMin: Math.min(1440, Math.max(1, Number(d.windowMin) || 5)),
+      autoMax: Math.max(0, Number(d.autoMax ?? 500) || 0)
     });
     await log('GATEWAY_SAVED', uid);
     return { ok: true };
@@ -901,6 +910,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
 
     try {
+      if (path === 'version') return reply({ version: 'v6-window' });
       if (path === 'telegram') {
         if (request.method !== 'POST' || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== await hookSecret()) {
           return reply({ error: 'Not found' }, 404);
