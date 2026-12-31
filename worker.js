@@ -328,13 +328,17 @@ function period(d) {
 // ===== Payment verification gateway. It never activates a license: only decidePayment does. =====
 const gwConfig = async () => {
   const g = (await read('systemSettings/gateway')) || {};
-  return { enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', expireHours: 24, onTimeout: 'review', autoMax: 500, ...g,
+  return { enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', expireHours: 24, onTimeout: 'reject', autoMax: 500, ...g,
     timeoutSec: g.timeoutSec || (g.timeoutMin ? g.timeoutMin * 60 : 60) };
 };
 // the receiver phone sends a heartbeat every minute
 const receiverOnline = async () => Date.now() - ((await read('systemSettings/gatewayStatus'))?.at || 0) < 18e4;
 const list = v => String(v || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
-const last11 = v => String(v || '').replace(/\D/g, '').slice(-11);
+// 11-digit mobile number; drops +88 and the extra check digit of a 12-digit Rocket number
+const last11 = v => {
+  const d = String(v || '').replace(/\D/g, '').replace(/^88/, '');
+  return d.startsWith('01') ? d.slice(0, 11) : d.slice(-11);
+};
 
 async function verify(id) {
   const g = await gwConfig(), p = await read('paymentRequests/' + id);
@@ -379,7 +383,8 @@ async function autoDecide(id, v) {
     const ev = await read('gatewayEvidence/' + p.trxId);
     if (!ev) {
       // No SMS is not proof of a fake payment: reject only if you chose it AND the phone is online
-      if (g.onTimeout !== 'reject' || !(await receiverOnline())) return null;
+      // reject only after this receiver has proved it can read payment messages, and while it is online
+      if (g.onTimeout !== 'reject' || !(await receiverOnline()) || !(await read('systemSettings/gatewayStatus'))?.lastPaymentAt) return null;
     } else if (!ev.sender || (v.checks?.transaction && v.checks?.amount && v.checks?.sender)) {
       return null; // cannot be judged automatically
     }
@@ -451,7 +456,7 @@ const admin = {
     await write('systemSettings/gateway', {
       enabled: d.enabled === true, providers: list(d.providers).join(','), receiverId: clean(d.receiverId, 40),
       timeoutSec: Math.min(86400, Math.max(15, Number(d.timeoutSec) || 60)),
-      onTimeout: d.onTimeout === 'reject' ? 'reject' : 'review',
+      onTimeout: d.onTimeout === 'review' ? 'review' : 'reject',
       autoMax: Math.max(0, Number(d.autoMax ?? 500) || 0), expireHours: Math.min(168, Math.max(1, Number(d.expireHours) || 24))
     });
     await log('GATEWAY_SAVED', uid);
@@ -830,7 +835,11 @@ async function submitPayment(b, ip) {
   if (!p.method || p.trxId.length < 6 || !(p.amount > 0) || !/^\+?\d{11,14}$/.test(p.sender)) {
     fail('Check the payment details');
   }
-  if (await read('approvedTransactions/' + p.trxId)) fail('Transaction already used', 409);
+  // one Transaction ID can be tried twice (to fix a typing mistake), never after it succeeded
+  const tries = Object.values((await read('paymentRequests')) || {}).filter(x => x.trxId === p.trxId);
+  if (tries.length >= 2 || tries.some(x => x.status !== 'REJECTED') || await read('approvedTransactions/' + p.trxId)) {
+    fail('এই Transaction ID ব্যবহার হয়ে গেছে (Transaction ID already used)', 409);
+  }
 
   const id = newId('PAY');
   if (!(await tx(`clients/${clientId}/pendingPayment`, v => v === null ? id : undefined)).ok) {
