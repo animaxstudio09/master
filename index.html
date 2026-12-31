@@ -414,18 +414,16 @@ pages.gw = ['🛰️', 'Payment Gateway', 'Automatic payment checking'];
 views.gw = () => {
   const g = D.global.gateway || {}, s = D.global.gatewayStatus || {}, P = D.payments;
   const n = f => P.filter(f).length, st = x => n(p => p.status === 'PENDING' && p.verification?.state === x);
-  const online = s.at && Date.now() - s.at < 18e4;
+  const online = s.at && Date.now() - s.at < 3e5;
   const cards = [['Total requests', P.length], ['Auto verified', n(p => p.verification?.state === 'VERIFIED')], ['Pending check', st('PENDING')], ['Manual review', st('MANUAL_REVIEW')], ['Duplicates', st('DUPLICATE')], ['Approved', count(P, 'APPROVED')], ['Rejected', count(P, 'REJECTED')]];
   const field = (name, label, val) => `<label>${label}<input name="${name}" value="${esc(val)}"></label>`;
-  return `<div class="card">Receiver: <b>${online ? 'Connected' : 'Not connected'}</b><br>Last contact: ${s.at ? date(s.at) : 'never'}<br>Last payment event: ${s.lastPaymentAt ? date(s.lastPaymentAt) : 'never'}</div>
+  return `<div class="card" id="gwstat">Receiver: <b>${online ? 'Connected' : 'Not connected'}</b><br>Last contact: ${s.at ? date(s.at) : 'never'}<br>Last payment event: ${s.lastPaymentAt ? date(s.lastPaymentAt) : 'never'}</div>
   <div class="grid">${cards.map(([k, v]) => `<div class="card">${k}<b class="n">${v}</b></div>`).join('')}</div>
   <form class="card" id="gwf"><label><input type="checkbox" name="enabled" style="width:auto" ${g.enabled ? 'checked' : ''}> Automatic checking on</label>
   ${field('providers', 'Payment apps to accept, separated by commas', g.providers ?? 'bkash,nagad,rocket')}
   ${field('receiverId', 'ID of your receiver phone (same as in the Android app)', g.receiverId)}
-  ${field('timeoutSec', 'Seconds to wait for the payment SMS (60 = 1 minute)', g.timeoutSec ?? (g.timeoutMin ? g.timeoutMin * 60 : 60))}
-  <label>When the time ends and no SMS has arrived<select name="onTimeout"><option value="review">Send to me for review (safe)</option><option value="reject" ${g.onTimeout === 'reject' ? 'selected' : ''}>Reject automatically (only while receiver is online)</option></select></label>
-  ${field('autoMax', 'Approve or reject automatically up to this price (BDT)', g.autoMax ?? 500)}
-  ${field('expireHours', 'Hours after which a request is too old to auto-verify', g.expireHours ?? 24)}
+  ${field('windowMin', 'Payment SMS must arrive this many minutes before or after the request', g.windowMin ?? 5)}
+  ${field('autoMax', 'Approve automatically up to this price (BDT)', g.autoMax ?? 500)}
   <button>Save</button><button type="button" class="alt" data-gw="1">Re-check pending</button></form>
   <h3>Manual review</h3>` + (P.filter(p => p.status === 'PENDING' && ['MANUAL_REVIEW', 'DUPLICATE'].includes(p.verification?.state)).map(payCard).join('') || '<div class="card">Nothing to review</div>');
 };
@@ -437,6 +435,16 @@ document.addEventListener('submit', e => {
   run('saveGateway', { ...v, enabled: !!v.enabled }).then(r => r && alert('Saved'));
 });
 document.addEventListener('click', e => { if (e.target.closest('[data-gw]')) run('recheckPayments'); });
+// refresh only the status box, so a half-typed form is not wiped
+setInterval(async () => {
+  if (tab !== 'gw' || !auth.currentUser || document.hidden) return;
+  try {
+    D = await call('getOverview');
+    const box = document.createElement('div');
+    box.innerHTML = views.gw();
+    $('#gwstat')?.replaceWith(box.querySelector('#gwstat'));
+  } catch {}
+}, 20000);
 </script>
 <script type="text/plain" id="dartsrc">
 // MODS PRO license + developer profile for Flutter
