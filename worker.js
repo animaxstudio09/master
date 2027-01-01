@@ -540,6 +540,13 @@ const admin = {
     await log('LICENSE_SETTINGS_SAVED', uid);
     return { ok: true };
   },
+  async saveAppUpdate(d, uid) {
+    const version = clean(d.version, 20), url = https(d.url);
+    if (!d.off && (!/^\d+(\.\d+){0,3}$/.test(version) || !url)) fail('Give a version like 1.0.2 and an https:// link');
+    await write('systemSettings/appUpdate', d.off ? null : { version, url });
+    await log(d.off ? 'APP_UPDATE_OFF' : 'APP_UPDATE_' + version, uid);
+    return { ok: true };
+  },
   async setSuspended(d, uid) {
     await getClient(d.clientId);
     await write(`clients/${d.clientId}/license/suspended`, d.suspended === true);
@@ -921,6 +928,9 @@ async function appLicense(b, ip) {
   }
   const lifetime = view.status === 'PAID_LIFETIME';
   const token = JSON.stringify({ d: device, a: view.allowed === true, u: lifetime ? 0 : Math.max(1, Math.round(view.left || 0)), t: Date.now() });
+  // a newer app version, if the panel announced one
+  const update = await read('systemSettings/appUpdate');
+  if (update) view.update = update;
   return { token, sign: await signToken(token), clientId, view };
 }
 
@@ -1023,7 +1033,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
 
     try {
-      if (path === 'version') return reply({ version: 'v12-phones' });
+      if (path === 'version') return reply({ version: 'v13-update' });
       if (path === 'telegram') {
         if (request.method !== 'POST' || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== await hookSecret()) {
           return reply({ error: 'Not found' }, 404);
