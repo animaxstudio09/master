@@ -224,6 +224,15 @@ const payButtons = id => ({ inline_keyboard: [[
   { text: '❌ Reject', callback_data: 'askno:' + id }
 ]] });
 
+// after an automatic approval the owner can still block that license from Telegram
+const suspendButtons = id => ({ inline_keyboard: [[{ text: '⛔ টাকা আসেনি? সাসপেন্ড করুন', callback_data: 'asksus:' + id }]] });
+const planText = plan => !plan || plan.lifetime ? 'Lifetime' : plan.days + ' দিন';
+async function paymentText(id) {
+  const p = (await read('paymentRequests/' + id)) || {};
+  const name = (await read(`clients/${p.clientId}/profile/name`)) || '';
+  return `অ্যাপ: ${p.appName || ''}\nনাম: ${name}\n${p.method} ৳${p.amount} (${planText(p.plan)})\nনম্বর: ${p.sender}\nTrxID: ${p.trxId}\nLicense: ${p.clientId}\nPayment Request ID: ${id}`;
+}
+
 async function connectButtons(origin) {
   try {
     const t = await read('telegramConfig');
@@ -251,6 +260,21 @@ async function telegramUpdate(update) {
 
   const [action, id] = String(q.data || '').split(':');
   if (!validId(id) || !id.startsWith('PAY-')) return answer('Bad request', true);
+
+  if (['asksus', 'sus', 'unsus'].includes(action)) {
+    const p = await read('paymentRequests/' + id);
+    if (!p) return answer('NOT FOUND', true);
+    const keys = (text, data) => tg(token, 'editMessageReplyMarkup', { ...where, reply_markup: { inline_keyboard: [[{ text, callback_data: data + ':' + id }]] } });
+    if (action === 'asksus') { await keys('✖️ হ্যাঁ, লাইসেন্স বন্ধ করো', 'sus'); return answer('নিশ্চিত করুন'); }
+    try {
+      await admin.setSuspended({ clientId: p.clientId, suspended: action === 'sus' }, 'telegram:' + q.from.id);
+    } catch (e) {
+      return answer(e instanceof Fail ? e.message : 'Server error, আবার চেষ্টা করুন', true);
+    }
+    if (action === 'sus') await keys('↩️ আবার চালু করুন', 'unsus');
+    else await keys('⛔ টাকা আসেনি? সাসপেন্ড করুন', 'asksus');
+    return answer(action === 'sus' ? 'লাইসেন্স সাসপেন্ড হয়েছে' : 'লাইসেন্স আবার চালু হয়েছে', true);
+  }
 
   // Show what the database says now: buttons if still waiting, else the final status
   const refresh = async () => {
@@ -326,7 +350,7 @@ function period(d) {
 }
 
 // ===== Payment verification gateway. It never activates a license: only decidePayment does. =====
-const gwConfig = async () => ({ enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', autoMax: 500, windowMin: 5, ...(await read('systemSettings/gateway')) });
+const gwConfig = async () => ({ enabled: false, providers: 'bkash,nagad,rocket', receiverId: '', lookbackMin: 20, waitSec: 60, ...(await read('systemSettings/gateway')) });
 const list = v => String(v || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
 // 11-digit mobile number; drops +88 and the extra check digit of a 12-digit Rocket number
 const last11 = v => {
@@ -338,7 +362,7 @@ async function verify(id) {
   const g = await gwConfig(), p = await read('paymentRequests/' + id);
   if (!g.enabled || p?.status !== 'PENDING') return null;
   const ev = await read('gatewayEvidence/' + p.trxId);
-  const age = Date.now() - p.submittedAt, range = g.windowMin * 6e4;
+  const age = Date.now() - p.submittedAt, range = g.lookbackMin * 6e4;
   let state = 'PENDING', reason = 'Waiting for payment evidence', checks = {};
   if (ev) {
     const all = Object.entries((await read('paymentRequests')) || {});
@@ -355,7 +379,9 @@ async function verify(id) {
     // reserve the transaction only after every check passed
     if (state === 'VERIFIED' && !(await tx('gatewayClaims/' + p.trxId, v => !v || v === id ? id : undefined)).ok) state = 'DUPLICATE';
     reason = state === 'VERIFIED' ? '' : 'Failed: ' + (failed.join(', ') || 'transaction already claimed');
-  } else if (age > range) {
+  } else if (age > g.waitSec * 1000 &&
+      // while the phone is offline nobody can know yet: keep waiting (30 minutes at most)
+      (age > 18e5 || (await read('systemSettings/gatewayStatus/beatAt')) >= p.submittedAt + g.waitSec * 1000)) {
     state = 'MANUAL_REVIEW'; reason = 'No payment evidence received in time';
   }
   if (p.verification?.state === state && p.verification?.reason === reason) return p.verification;
@@ -371,7 +397,7 @@ async function autoDecide(id, v) {
   const p = await read('paymentRequests/' + id);
   const g = await gwConfig();
   const approve = v.state === 'VERIFIED';
-  if (p?.status !== 'PENDING' || !(p.expected > 0) || (approve && p.expected > g.autoMax)) return null;
+  if (p?.status !== 'PENDING' || !(p.expected > 0)) return null;
   let reason = '';
   if (!approve) {
     const ev = await read('gatewayEvidence/' + p.trxId);
@@ -392,8 +418,8 @@ async function verifyAndNotify(id) {
   const before = (await read(`paymentRequests/${id}/verification/state`));
   const v = await verify(id);
   const auto = await autoDecide(id, v);
-  if (auto) return notify(`MODS PRO — AUTO ${auto}\nPayment Request ID: ${id}\n${v.reason}`,
-    auto === 'REJECTED' ? { inline_keyboard: [[{ text: '✔️ তবুও Approve', callback_data: 'askok:' + id }]] } : undefined);
+  if (auto) return notify(`MODS PRO — AUTO ${auto}\n${await paymentText(id)}\n${v.reason}`,
+    auto === 'REJECTED' ? { inline_keyboard: [[{ text: '✔️ তবুও Approve', callback_data: 'askok:' + id }]] } : suspendButtons(id));
   if (v && v.state !== 'PENDING' && v.state !== before && (await read(`paymentRequests/${id}/status`)) === 'PENDING') {
     await notify(`MODS PRO — AUTO CHECK: ${v.state}\nPayment Request ID: ${id}\n${v.reason || 'All checks matched. Waiting for your approval.'}`, payButtons(id));
   }
@@ -418,16 +444,24 @@ async function approveLate(id, p) {
   const g = await gwConfig(), ev = await read('gatewayEvidence/' + p.trxId);
   const ok = g.enabled && p.status === 'REJECTED' && p.decidedBy === 'auto' && ev && !ev.conflict
     && list(g.providers).includes(ev.provider) && String(p.method).toLowerCase().includes(ev.provider)
-    && ev.currency === 'BDT' && p.expected > 0 && p.expected <= g.autoMax && ev.amount === p.expected && p.amount === p.expected
+    && ev.currency === 'BDT' && p.expected > 0 && ev.amount === p.expected && p.amount === p.expected
     && !!ev.sender && last11(ev.sender) === last11(p.sender)
-    && Math.abs(p.submittedAt - ev.paidAt) <= g.windowMin * 6e4;
+    && Math.abs(p.submittedAt - ev.paidAt) <= g.lookbackMin * 6e4;
   if (!ok) return;
   try {
     await admin.decidePayment({ paymentId: id, approve: true }, 'auto');
-    await notify(`MODS PRO — AUTO APPROVED (SMS দেরিতে এসেছে)\nPayment Request ID: ${id}`);
+    await notify(`MODS PRO — AUTO APPROVED (SMS দেরিতে এসেছে)\n${await paymentText(id)}`, suspendButtons(id));
   } catch (e) {
     console.error('approveLate', e);
   }
+}
+
+// the website's payment requests, listed inside the receiver app
+async function recentRequests() {
+  return Object.values((await read('paymentRequests')) || {})
+    .sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0)).slice(0, 30)
+    .map(p => ({ app: p.appName || '', method: p.method, trxId: p.trxId, amount: p.amount, sender: p.sender,
+      status: p.status, at: p.submittedAt, license: p.clientId, plan: planText(p.plan) }));
 }
 
 async function receiverEvent(request) {
@@ -443,7 +477,9 @@ async function receiverEvent(request) {
   await limit('rateReceiver', who, 600);
   let b; try { b = JSON.parse(raw); } catch { fail('Bad JSON'); }
   await patch({ at: Date.now(), receiverId: who }, 'systemSettings/gatewayStatus');
-  if (b.type === 'heartbeat') return { ok: true, results: await receiptResults(b.trx) };
+  // the app sends its heartbeat after its messages, so a beat means "everything received so far is here"
+  if (b.type === 'heartbeat') await patch({ beatAt: Date.now() }, 'systemSettings/gatewayStatus');
+  if (b.type === 'heartbeat') return { ok: true, results: await receiptResults(b.trx), requests: await recentRequests() };
   const ev = {
     eventId: clean(b.eventId, 64), provider: clean(b.provider, 20).toLowerCase(), trxId: clean(b.trxId, 40).toUpperCase().replace(/[^A-Z0-9]/g, ''),
     amount: Number(b.amount), currency: clean(b.currency, 3), sender: clean(b.sender, 20), paidAt: Number(b.paidAt), receiverId: who, receivedAt: Date.now()
@@ -465,8 +501,8 @@ const admin = {
   async saveGateway(d, uid) {
     await write('systemSettings/gateway', {
       enabled: d.enabled === true, providers: list(d.providers).join(','), receiverId: clean(d.receiverId, 40),
-      windowMin: Math.min(1440, Math.max(1, Number(d.windowMin) || 5)),
-      autoMax: Math.max(0, Number(d.autoMax ?? 500) || 0)
+      lookbackMin: Math.min(1440, Math.max(1, Number(d.lookbackMin) || 20)),
+      waitSec: Math.min(1800, Math.max(15, Number(d.waitSec) || 60)),
     });
     await log('GATEWAY_SAVED', uid);
     return { ok: true };
@@ -477,14 +513,14 @@ const admin = {
   },
   async createClient(d, uid) {
     const name = clean(d.name), appName = clean(d.appName);
-    if (!name || !appName) fail('Name and app name are required');
+    if (!name) fail('Name is required');
     const id = newOpaqueId(), now = Date.now();
     await write('clients/' + id, {
-      profile: { name, contact: clean(d.contact), appName, createdAt: now },
+      profile: { name, contact: clean(d.contact), appName: appName || 'Not connected yet', createdAt: now },
       license: { deviceLock: true, trialStartedAt: now, ...period(d), suspended: false }
     });
     // Developer Profile list
-    await write('devProfile/keys/' + id, { appName, active: true });
+    await write('devProfile/keys/' + id, { appName: appName || name, active: true });
     await log('CLIENT_CREATED', uid, id);
     return { clientId: id };
   },
@@ -724,7 +760,7 @@ async function maybeWinback(id, c, g) {
   await notify(`MODS PRO — WIN-BACK OFFER SENT\nClient: ${c.profile?.name || ''}\nApp: ${c.profile?.appName || ''}\nCode: ${code} (${w.percent}% off)`);
 }
 
-async function checkLicense(id, device) {
+async function checkLicense(id, device, app, pkg) {
   let c = validId(id) && await read('clients/' + id);
   if (!c) return { allowed: false, status: 'UNKNOWN' };
   // the waiting screen asks every few seconds, so the time limit is applied to the second
@@ -739,6 +775,13 @@ async function checkLicense(id, device) {
     // atomic: only the first device can claim an empty slot
     const ok = hash && (await tx(`clients/${id}/device`, v => !v || v.hash === hash ? { hash, at: v?.at || Date.now() } : undefined)).ok;
     if (!ok) return { allowed: false, status: 'DEVICE_BLOCKED', contact: await read('systemSettings/contact') };
+  }
+  // first connection: the app tells its real name, which replaces the one typed in the panel (once)
+  const realName = clean(app, 60);
+  if (realName && !c.profile?.appDetected) {
+    const base = 'clients/' + id + '/profile/';
+    await patch({ [base + 'appName']: realName, [base + 'givenAppName']: c.profile?.appName || '',
+      [base + 'appPackage']: clean(pkg, 120), [base + 'appDetected']: true, ['devProfile/keys/' + id + '/appName']: realName });
   }
   const g = (await read('systemSettings')) || {};
   const out = { allowed, status, payment: c.lastPayment || null, announcement: c.announcement || g.announcement || null };
@@ -809,6 +852,58 @@ async function telegramCommand(msg, t, token) {
   } catch (e) {
     return send('❌ ' + (e instanceof Fail ? e.message : 'Something went wrong'));
   }
+}
+
+// ===== Licence of the receiver app itself (only the owner's Worker has LICENSE_KEY) =====
+const TRIAL_DAYS = 7;
+const hexOf = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+// the app checks this signature, so a copied or fake server cannot unlock it
+async function signToken(data) {
+  const der = Uint8Array.from(atob(String(ENV.LICENSE_KEY).trim()), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const raw = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(data)));
+  // Android expects the DER form of the signature
+  const int = a => { let i = 0; while (i < a.length - 1 && !a[i]) i++; const v = [...a.slice(i)]; if (v[0] & 128) v.unshift(0); return [2, v.length, ...v]; };
+  const body = [...int(raw.slice(0, 32)), ...int(raw.slice(32))];
+  return btoa(String.fromCharCode(48, body.length, ...body));
+}
+
+// the owner's own phone proves itself with RECEIVER_SECRET: it never expires
+async function isOwnerPhone(b, device) {
+  const sig = String(b.sig || '').toLowerCase(), who = String(b.receiverId || ''), ts = String(b.ts || '');
+  if (!ENV.RECEIVER_SECRET || !/^[a-f0-9]{64}$/.test(sig) || !(Math.abs(Date.now() - Number(ts)) < 3e5)) return false;
+  if (who !== (await gwConfig()).receiverId) return false;
+  const key = await crypto.subtle.importKey('raw', enc.encode(ENV.RECEIVER_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  return crypto.subtle.verify('HMAC', key, new Uint8Array(sig.match(/../g).map(x => parseInt(x, 16))), enc.encode(`license.${who}.${ts}.${device}`));
+}
+
+async function appLicense(b, ip) {
+  if (!ENV.LICENSE_KEY) fail('LICENSE_KEY is not set on the Worker', 500);
+  const device = String(b.device || ''), cert = String(b.cert || '');
+  if (!/^[a-f0-9]{64}$/.test(device) || !/^[a-f0-9]{64}$/.test(cert)) fail('Bad request');
+  let clientId = '', view;
+  if (await isOwnerPhone(b, device)) {
+    await write('systemSettings/appCerts/' + cert, true);  // remember which APK signature is genuine
+    view = { allowed: true, status: 'PAID_LIFETIME', owner: true };
+  } else {
+    // one licence per phone: installing again finds the same one, so the trial cannot restart
+    clientId = hexOf(await crypto.subtle.digest('SHA-256', enc.encode(`rcv:${ENV.ENC_KEY}:${device}`))).slice(0, 24);
+    if (!await read(`clients/${clientId}/license`)) {
+      await limit('rateRegister', ip, 10);
+      const now = Date.now();
+      await tx('clients/' + clientId, v => v ? undefined : {
+        profile: { name: 'Receiver ' + clientId.slice(0, 6), contact: '', appName: 'MODS PRO Payment Receiver', appDetected: true, createdAt: now },
+        license: { deviceLock: true, trialStartedAt: now, trialEndsAt: now + TRIAL_DAYS * 864e5, suspended: false }
+      });
+    }
+    const certs = await read('systemSettings/appCerts');
+    view = certs && !certs[cert] ? { allowed: false, status: 'MODIFIED', contact: await read('systemSettings/contact') }
+      : await checkLicense(clientId, device);
+  }
+  const lifetime = view.status === 'PAID_LIFETIME';
+  const token = JSON.stringify({ d: device, a: view.allowed === true, u: lifetime ? 0 : Math.max(1, Math.round(view.left || 0)), t: Date.now() });
+  return { token, sign: await signToken(token), clientId, view };
 }
 
 async function submitPayment(b, ip) {
@@ -910,7 +1005,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
 
     try {
-      if (path === 'version') return reply({ version: 'v6-window' });
+      if (path === 'version') return reply({ version: 'v11-trial' });
       if (path === 'telegram') {
         if (request.method !== 'POST' || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== await hookSecret()) {
           return reply({ error: 'Not found' }, 404);
@@ -921,10 +1016,14 @@ export default {
       }
       if (path === 'receiver/event' && request.method === 'POST') return reply(await receiverEvent(request));
       if (path === 'checkLicense') {
-        return reply(await checkLicense(url.searchParams.get('clientId') || '', url.searchParams.get('device') || ''));
+        const q = k => url.searchParams.get(k) || '';
+        return reply(await checkLicense(q('clientId'), q('device'), q('app'), q('pkg')));
       }
       if (request.method !== 'POST') return reply({ error: 'Not found' }, 404);
       const body = (await request.json().catch(() => ({}))) || {};
+      if (path === 'app/license') {
+        return reply(await appLicense(body, request.headers.get('cf-connecting-ip') || ''));
+      }
       if (path === 'applyPromo') {
         await limit('ratePromo', request.headers.get('cf-connecting-ip') || '', 30);
         if (!promoCode(body.code)) fail('Invalid promo code');
