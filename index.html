@@ -440,8 +440,21 @@ const phoneCard = c => { const off = c.status === 'SUSPENDED'; return `<div clas
 views.rcv = () => {
   const all = D.clients.filter(c => c.receiverApp).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   const group = (title, list) => `<h3>${title} (${list.length})</h3>` + (list.map(phoneCard).join('') || '<div class="card">No phone yet</div>');
-  return group('My phone', all.filter(c => c.owner)) + group('Other phones', all.filter(c => !c.owner));
+  const u = D.global.appUpdate || {};
+  const form = `<form class="card" id="upd"><h3>Force app update</h3>
+    <p>${u.version ? `On: every phone below version <b>${esc(u.version)}</b> must update.` : 'Off'}</p>
+    <input name="version" placeholder="New version, e.g. 1.0.2 (same as pubspec.yaml)" value="${esc(u.version)}" required>
+    <input name="url" type="url" placeholder="Download link of the new APK (https://)" value="${esc(u.url)}" required>
+    <button>Save and force update</button>${u.version ? '<button type="button" class="red" data-updoff="1">Turn off</button>' : ''}</form>`;
+  return form + group('My phone', all.filter(c => c.owner)) + group('Other phones', all.filter(c => !c.owner));
 };
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'upd') return;
+  const v = Object.fromEntries(new FormData(e.target));
+  if (confirm(`Every phone older than ${v.version} will be locked until it updates. Have you built the APK with this version and checked the link?`))
+    run('saveAppUpdate', v).then(r => r && alert('Saved'));
+});
+document.addEventListener('click', e => { if (e.target.closest('[data-updoff]')) run('saveAppUpdate', { off: true }, 'Turn the forced update off?'); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-auto]'); if (b) run('updateClient', { clientId: b.dataset.auto, action: 'auto' }); });
 pages.gw = ['🛰️', 'Payment Gateway', 'Automatic payment checking'];
 views.gw = () => {
