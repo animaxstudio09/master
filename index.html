@@ -4,66 +4,64 @@
 <meta name="theme-color" content="#07080f">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--g:linear-gradient(120deg,#7c5cff,#2fd6ff);--line:#ffffff17}
+:root{--bg:#080a14;--side:#0d1020;--panel:#12162a;--field:#0b0e1c;--line:#262c49;--text:#eef0ff;--mute:#9aa1c3;--pri:#7c5cff;--soft:#b3a1ff;--blue:#4c8dff;--ok:#3ddc97;--warn:#ffc35c;--bad:#ff5c77}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;min-height:100vh;font:15px 'Plus Jakarta Sans',system-ui,sans-serif;background:#07080f;color:#eef0ff}
-body:before{content:"";position:fixed;inset:-30%;z-index:-1;background:radial-gradient(circle at 30% 30%,#7c5cff38,transparent 35%),radial-gradient(circle at 70% 65%,#2fd6ff24,transparent 35%);animation:drift 14s ease-in-out infinite alternate}
-@keyframes drift{to{transform:translate(8%,-6%) rotate(12deg)}}
-@keyframes up{from{opacity:0;transform:translateY(16px)}}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes slide{from{background-position:0 0}to{background-position:200% 0}}
-main{max-width:760px;margin:auto;padding:18px 16px 110px}
-h2{margin:6px 0;font-weight:800}h3{margin:2px 0 10px}
-input,textarea,select,button{font:inherit;width:100%;padding:13px 14px;margin:5px 0;border-radius:14px;border:1px solid var(--line);background:#0d0f1c;color:#eef0ff;outline:0;transition:.2s}
-input:focus,textarea:focus,select:focus{border-color:#7c5cff;box-shadow:0 0 0 4px #7c5cff33}
-input[type=color]{height:48px;padding:5px}
-button{background:var(--g);border:0;font-weight:600;cursor:pointer;box-shadow:0 8px 22px #7c5cff38}
-button:active{transform:scale(.96)}
-button.alt{background:#ffffff0f;box-shadow:none;border:1px solid var(--line)}
-button.red{background:linear-gradient(120deg,#ff4d6d,#ff8a4d);box-shadow:0 8px 22px #ff4d6d33}
-.card{background:linear-gradient(160deg,#ffffff12,#ffffff07);border:1px solid var(--line);backdrop-filter:blur(16px);border-radius:22px;padding:18px;margin:12px 0;overflow-wrap:anywhere;line-height:1.7;animation:up .45s both}
-.card:nth-child(2){animation-delay:.05s}.card:nth-child(3){animation-delay:.1s}.card:nth-child(n+4){animation-delay:.15s}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{margin:0;color:#a8adc9}
-.grid .card:last-child{grid-column:1/-1;background:var(--g);color:#fff}
-b.n{display:block;font-size:32px;font-weight:800;color:#fff}
-#login{max-width:390px;margin:9vh auto;text-align:center;padding:30px 24px}
-.sub{margin:0 0 18px;color:#a8adc9}
-.logo{width:72px;height:72px;margin:0 auto 10px;border-radius:24px;background:var(--g);display:grid;place-items:center;font-size:34px;font-weight:800;box-shadow:0 14px 40px #7c5cff66}
-#splash{position:fixed;inset:0;z-index:30;background:#07080f;display:grid;place-content:center;transition:opacity .5s}
-#splash .logo{animation:spin 1.6s cubic-bezier(.7,0,.3,1) infinite}
-#splash.done{opacity:0;pointer-events:none}
-#bar{position:fixed;top:0;left:0;right:0;height:3px;z-index:40;background:var(--g);background-size:200%;animation:slide 1s linear infinite;opacity:0}
-#bar.on{opacity:1}
-#nav{position:fixed;left:10px;right:10px;bottom:10px;z-index:10;display:flex;gap:6px;overflow-x:auto;max-width:740px;margin:auto;padding:8px;border-radius:24px;background:#111325ee;border:1px solid var(--line);backdrop-filter:blur(18px)}
-#nav button{width:auto;min-width:74px;margin:0;font-size:12px;white-space:nowrap;box-shadow:none}
-#nav button:before{display:block;font-size:19px}
-[data-tab=dash]:before{content:"\2302"}[data-tab=clients]:before{content:"\265F"}[data-tab=pay]:before{content:"\0024"}[data-tab=tg]:before{content:"\2708"}[data-tab=logs]:before{content:"\2630"}[data-tab=pd]:before{content:"\270E"}[data-tab=admin]:before{content:"\2605"}[data-act=refresh]:before{content:"\21BB"}[data-act=out]:before{content:"\21AA"}[data-tab=lic]:before{content:"\2726"}
-.badge{display:inline-block;padding:2px 11px;border-radius:99px;font-size:12px;font-weight:800;background:#ffffff1c}
-.PAID_LIFETIME,.APPROVED{background:#1fd18a2e;color:#4dffb4}.TRIAL_ACTIVE{background:#2fd6ff2e;color:#7ee6ff}
-.PENDING,.PROCESSING,.TRIAL_EXPIRED{background:#ffc14d2e;color:#ffd27a}.SUSPENDED,.REJECTED{background:#ff4d6d2e;color:#ff8ca2}
-#toast{position:fixed;left:16px;right:16px;bottom:110px;z-index:50;max-width:500px;max-height:55vh;overflow:auto;margin:auto;padding:15px 18px;border-radius:16px;background:#1b1e36;border:1px solid #7c5cff;white-space:pre-line;animation:up .3s;box-shadow:0 20px 50px #000a}
-@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
-
-.hero{display:flex;gap:14px;align-items:center;margin:4px 0 16px;animation:up .4s both}
-.hero i{font-style:normal;font-size:26px;width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 10px 28px var(--a);flex:none}
-.hero h2{margin:0;font-size:22px}.hero small{color:#a8adc9}
-#app{--a:#7c5cff;--b:#2fd6ff}
-#app[data-page=clients]{--a:#00b894;--b:#55efc4}#app[data-page=pay]{--a:#f0932b;--b:#ffd166}
-#app[data-page=tg]{--a:#0984e3;--b:#48dbfb}#app[data-page=logs]{--a:#636e9b;--b:#a29bfe}
-#app[data-page=lic]{--a:#8b5cf6;--b:#d946ef}#app[data-page=pd]{--a:#e84393;--b:#fd9a9a}#app[data-page=admin]{--a:#d63031;--b:#ff9f43}
-#view button:not(.alt):not(.red){background:linear-gradient(120deg,var(--a),var(--b));text-shadow:0 1px 3px #0007}
-#view .card{border-top:2px solid var(--a)}
-#nav button:not(.alt){background:linear-gradient(135deg,var(--a),var(--b));transform:translateY(-3px)}
-#app[data-page=dash] .grid .card{position:relative;overflow:hidden;--c:#7c5cff;border-top-color:var(--c);box-shadow:inset 0 -40px 50px -45px var(--c)}
-#app[data-page=dash] .grid .card:nth-child(2){--c:#2fd6ff}#app[data-page=dash] .grid .card:nth-child(3){--c:#ffc14d}
-#app[data-page=dash] .grid .card:nth-child(4){--c:#ff4d6d}#app[data-page=dash] .grid .card:nth-child(5){--c:#1fd18a}
-#app[data-page=dash] .grid .card:nth-child(6){--c:#f0932b}#app[data-page=dash] .grid .card:nth-child(7){--c:#55efc4}
-#app[data-page=dash] .grid .card:nth-child(8){--c:#fd79a8}
-</style><style>.cl summary{cursor:pointer;padding:2px 0}.cl .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.cl form{margin-bottom:10px}</style>
+body{margin:0;min-height:100vh;font:14.5px/1.6 'Plus Jakarta Sans',system-ui,sans-serif;background:radial-gradient(900px 500px at 85% -10%,#7c5cff1f,transparent),var(--bg);color:var(--text)}
+h2,h3{margin:0;line-height:1.3}h3{font-size:16px;margin-bottom:10px}
+input,textarea,select,button{font:inherit;width:100%;min-height:44px;padding:10px 13px;margin:5px 0;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--text)}
+:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+input[type=checkbox]{width:18px!important;min-height:18px;accent-color:var(--pri);vertical-align:middle;margin-right:8px}
+input[type=color]{padding:4px}label{display:block;color:var(--mute);margin:6px 0}
+button{background:var(--pri);border-color:transparent;color:#fff;font-weight:600;cursor:pointer;transition:filter .15s,transform .15s}
+button:hover{filter:brightness(1.12)}button:active{transform:scale(.98)}button:disabled{opacity:.5;cursor:wait}
+button.alt{background:#1a1f39;border-color:var(--line)}
+button.red{background:#ff5c7718;border-color:#ff5c7770;color:#ff9aab}
+button[data-act=ok]{background:#127a52}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:0 0 14px;overflow-wrap:anywhere;min-width:0}
+#view form.card,#view>div.card{max-width:780px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:14px}
+.grid .card{margin:0;color:var(--mute);font-size:13px}
+b.n{display:block;font-size:28px;color:var(--text);font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:1px 9px;border-radius:6px;font-size:11.5px;font-weight:700;background:#ffffff18}
+.PAID_LIFETIME,.APPROVED{background:#3ddc9725;color:var(--ok)}.TRIAL_ACTIVE{background:#4c8dff2b;color:#9cc0ff}
+.PENDING,.PROCESSING,.TRIAL_EXPIRED{background:#ffc35c25;color:var(--warn)}.SUSPENDED,.REJECTED{background:#ff5c7725;color:#ff9aab}
+main{display:block}
+#login{max-width:400px;margin:10vh auto;padding:32px 26px;text-align:center}.sub{color:var(--mute);margin:4px 0 18px}
+#login label{text-align:left}.pw{position:relative}.pw input{padding-right:76px}
+#eye{position:absolute;right:5px;bottom:10px;width:auto;min-height:34px;margin:0;padding:2px 10px;font-size:12px}
+.logo{width:60px;height:60px;margin:0 auto 12px;border-radius:14px;background:linear-gradient(135deg,var(--pri),var(--blue));display:grid;place-items:center;font-size:28px;font-weight:800}
+#splash{position:fixed;inset:0;z-index:60;background:var(--bg);display:grid;place-content:center;transition:opacity .4s}
+#splash .logo{animation:spin 1.4s linear infinite}#splash.done{opacity:0;pointer-events:none}
+@keyframes spin{to{transform:rotateY(360deg)}}@keyframes load{to{background-position:200% 0}}
+#bar{position:fixed;inset:0 0 auto;height:3px;z-index:70;background:linear-gradient(90deg,var(--pri),var(--blue),var(--pri));background-size:200%;animation:load 1s linear infinite;opacity:0}#bar.on{opacity:1}
+#app{padding:20px 28px 60px 272px}
+#nav{position:fixed;top:0;bottom:0;left:0;width:248px;z-index:30;overflow-y:auto;background:var(--side);border-right:1px solid var(--line);padding:18px 12px;transition:transform .22s}
+.brand{font-weight:800;font-size:18px;padding:0 10px 8px}.group{color:var(--mute);font-size:12px;font-weight:600;padding:14px 10px 4px}
+#nav button{display:flex;gap:10px;align-items:center;min-height:40px;margin:2px 0;text-align:left;background:transparent;border-color:transparent;color:var(--mute);font-weight:600}
+#nav button:before{content:attr(data-icon);width:20px}
+#nav button:not(.alt):not(.red){background:#7c5cff2b;color:#fff;box-shadow:inset 3px 0 var(--pri)}
+#nav button.red{color:#ff9aab}
+#menu,#shade{display:none}
+.hero{display:flex;gap:12px;align-items:center;margin:0 0 18px}.hero i{display:none}.hero h2{font-size:23px}.hero small{color:var(--mute)}
+.cl summary{cursor:pointer}.cl[open]{border-color:var(--pri)}.cl .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tools>*{flex:1 1 150px;width:auto;margin:0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin-top:14px}.cols .card{margin:0}
+.line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.line small{color:var(--mute);text-align:right}
+.meter{display:flex;height:12px;border-radius:4px;overflow:hidden;background:var(--field);margin:8px 0 12px}
+.key span{display:inline-block;margin-right:14px}.key i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+#ltList p{border-top:1px solid var(--line);padding-top:10px}#ltList button{width:auto;margin:4px 6px 0 0}
+#toast{position:fixed;right:16px;left:16px;bottom:18px;z-index:80;max-width:440px;max-height:55vh;overflow:auto;margin-left:auto;padding:14px 18px;border-radius:10px;background:#1d2240;border:1px solid var(--pri);white-space:pre-line;box-shadow:0 16px 40px #000a}
+@media(max-width:1000px){
+#app{padding:12px 14px 50px}#nav{transform:translateX(-101%)}#app.open #nav{transform:none}
+#menu{display:inline-block;width:auto;margin:0 0 12px}
+#app.open #shade{display:block;position:fixed;inset:0;z-index:20;background:#000a}}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.card{padding:14px}b.n{font-size:23px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head><body><main>
 <div id="splash"><div class="logo">M</div></div><div id="bar"></div>
 <form id="login" class="card" hidden><div class="logo">M</div><h2>MODS PRO</h2><p class="sub">License control center</p>
-<input id="email" type="email" placeholder="Email address" required><input id="pass" type="password" placeholder="Password" required>
+<label>Email address<input id="email" type="email" autocomplete="username" required></label><label class="pw">Password<input id="pass" type="password" autocomplete="current-password" required><button type="button" class="alt" id="eye">Show</button></label>
 <button>Sign in</button><button type="button" class="alt" id="reset">Forgot password?</button></form>
 <section id="app" hidden><nav id="nav"></nav><div id="view"></div></section>
 </main>
@@ -408,7 +406,6 @@ render = function () {
     `<div class="hero"><i>${icon}</i><div><h2>${title}</h2><small>${sub}</small></div></div>`);
 };
 </script>
-<style>[data-tab=gw]:before{content:"\2699"}#app[data-page=gw]{--a:#00b894;--b:#48dbfb}</style>
 <script>
 tabs.gw = 'Gateway';
 pages.gw = ['🛰️', 'Payment Gateway', 'Automatic payment checking'];
@@ -973,6 +970,111 @@ class _TileState extends State<DeveloperProfileTile> {
     }
     for (const row of list.children) { const c = D.clients.find(x => x.id === row.dataset.id); if (c) row.querySelector('b').textContent = left(c); }
   }, 1000);
+})();
+</script>
+<script>
+// UI layer only: existing requests, handlers and auth logic are untouched.
+(() => {
+  const app = $('#app'), view = $('#view');
+  app.insertAdjacentHTML('afterbegin', '<button type="button" class="alt" id="menu" aria-label="Open navigation">☰ Menu</button><div id="shade"></div>');
+  $('#menu').onclick = () => app.classList.add('open');
+  $('#shade').onclick = () => app.classList.remove('open');
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') app.classList.remove('open'); });
+  $('#nav').addEventListener('click', e => { if (e.target.closest('button')) app.classList.remove('open'); });
+
+  const groups = [['Overview', ['dash', 'logs']], ['Customers', ['clients', 'lic']], ['Payments', ['pay', 'gw', 'paysetup', 'promo', 'winback']],
+    ['App content', ['design', 'announce', 'dev']], ['System', ['tg', 'admin']]];
+  function sidebar() {
+    const nav = $('#nav'), all = [...nav.querySelectorAll('button')];
+    nav.innerHTML = '<div class="brand">MODS PRO</div>';
+    const put = (title, list) => {
+      nav.insertAdjacentHTML('beforeend', `<div class="group">${title}</div>`);
+      list.forEach(b => { b.dataset.icon = pages[b.dataset.tab]?.[0] || (b.dataset.act === 'out' ? '↪' : '↻'); nav.append(b); });
+    };
+    groups.forEach(([t, keys]) => put(t, keys.map(k => all.find(b => b.dataset.tab === k)).filter(Boolean)));
+    put('Session', all.filter(b => b.dataset.act));
+  }
+
+  const line = (a, b) => `<div class="line"><span>${a}</span><small>${b}</small></div>`;
+  const box = (title, rows) => `<div class="card"><h3>${title}</h3>${rows.join('') || '<div class="line">Nothing yet</div>'}</div>`;
+  const latest = (list, key) => [...list].sort((a, b) => (b[key] || 0) - (a[key] || 0)).slice(0, 5);
+  const badge = s => `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+  function dashboard() {
+    const kinds = [['TRIAL_ACTIVE', 'Active trial', '#4c8dff'], ['PAID_LIFETIME', 'Lifetime', '#3ddc97'], ['TRIAL_EXPIRED', 'Expired', '#ffc35c'], ['SUSPENDED', 'Suspended', '#ff5c77']]
+      .map(([s, n, c]) => [n, c, count(D.clients, s)]);
+    const pending = count(D.payments, 'PENDING');
+    view.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:14px"><h3>License status</h3>
+      <div class="meter">${kinds.map(([, c, n]) => `<div style="flex:${n};background:${c}"></div>`).join('')}</div>
+      <div class="key">${kinds.map(([t, c, n]) => `<span><i style="background:${c}"></i>${t}: ${n}</span>`).join('')}</div></div>
+      <div class="tools"><button type="button" data-tab="clients">Add or find a client</button>
+      <button type="button" class="alt" data-tab="pay">Review payments (${pending} pending)</button>
+      <button type="button" class="alt" data-tab="gw">Check gateway</button></div>
+      <div class="cols">${box('Recent payment requests', latest(D.payments, 'submittedAt').map(p => line(`${esc(p.appName)} · BDT ${esc(p.amount)} ${badge(p.status)}`, date(p.submittedAt))))}
+      ${box('Latest clients', latest(D.clients, 'createdAt').map(c => line(esc(c.name) + ' · ' + esc(c.appName), c.createdAt ? date(c.createdAt) : '')))}
+      ${box('Recent activity', latest(D.logs, 'at').map(l => line(esc(l.event), date(l.at))))}</div>`);
+  }
+
+  let pf = 'ALL', pq = '', cf = '';
+  const hero = () => view.querySelector('.hero');
+  function payTools() {
+    const cards = [...view.querySelectorAll(':scope > .card')];
+    if (!D.payments.length) return;
+    const names = { ALL: 'All statuses', PENDING: 'Pending', PROCESSING: 'Processing', APPROVED: 'Approved', REJECTED: 'Rejected', VERIFIED: 'Auto verified', MANUAL_REVIEW: 'Manual review', DUPLICATE: 'Duplicate' };
+    hero().insertAdjacentHTML('afterend', `<div class="tools"><input id="pq" aria-label="Search payments" placeholder="Search TrxID, sender, app or client ID">
+      <select id="pf" aria-label="Filter payments">${Object.entries(names).map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></div><div class="card" id="none" hidden>No payments match</div>`);
+    const apply = () => {
+      let shown = 0;
+      D.payments.forEach((p, i) => {
+        const st = p.verification?.state;
+        const ok = (pf === 'ALL' || p.status === pf || (st === pf && (pf === 'VERIFIED' || p.status === 'PENDING')))
+          && [p.id, p.clientId, p.trxId, p.sender, p.appName].join(' ').toLowerCase().includes(pq.toLowerCase());
+        cards[i].hidden = !ok; if (ok) shown++;
+      });
+      $('#none').hidden = !!shown;
+    };
+    $('#pf').value = pf; $('#pq').value = pq;
+    $('#pf').onchange = e => { pf = e.target.value; apply(); };
+    $('#pq').oninput = e => { pq = e.target.value; apply(); };
+    apply();
+  }
+  function clientTools() {
+    const s = $('#search'); if (!s) return;
+    s.insertAdjacentHTML('afterend', `<select id="cfilter" aria-label="Filter by license status">${[['', 'All license statuses'], ['TRIAL_ACTIVE', 'Active trial'], ['TRIAL_EXPIRED', 'Expired trial'], ['PAID_LIFETIME', 'Lifetime'], ['SUSPENDED', 'Suspended']]
+      .map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>`);
+    const apply = () => view.querySelectorAll('.cl').forEach(c => c.hidden = !!cf && !c.querySelector('.badge').classList.contains(cf));
+    $('#cfilter').value = cf; $('#cfilter').onchange = e => { cf = e.target.value; apply(); };
+    apply();
+  }
+
+  const before = render;
+  render = function () {
+    before();
+    sidebar();
+    if (tab === 'dash') dashboard();
+    if (tab === 'pay') payTools();
+    if (tab === 'clients') clientTools();
+  };
+
+  // escape log text before it reaches innerHTML
+  views.logs = () => D.logs.map(l => `<div class="card">${esc(l.event)}<br>${esc(l.clientId)} ${esc(l.refId)}<br>${date(l.at)}</div>`).join('') || '<div class="card">No activity yet</div>';
+
+  // block a second identical request while the first is still running
+  const running = new Set(), baseRun = run;
+  run = async (name, data, ask) => {
+    const k = name + JSON.stringify(data || {});
+    if (running.has(k)) return;
+    running.add(k);
+    try { return await baseRun(name, data, ask); } finally { running.delete(k); }
+  };
+
+  // login: password toggle and loading state
+  const form = $('#login'), go = form.querySelector('button:not([type])');
+  const idle = () => { go.disabled = false; go.textContent = 'Sign in'; };
+  $('#eye').onclick = () => { const p = $('#pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('#eye').textContent = show ? 'Hide' : 'Show'; };
+  form.addEventListener('submit', () => { go.disabled = true; go.textContent = 'Signing in…'; });
+  const toast = window.alert;
+  window.alert = m => { idle(); toast(m); };
+  auth.onAuthStateChanged(idle);
 })();
 </script>
 </body></html>
