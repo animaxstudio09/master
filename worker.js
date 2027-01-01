@@ -474,6 +474,8 @@ async function receiverEvent(request) {
   if (!bytes || !(Math.abs(Date.now() - Number(ts)) < 3e5) || !await crypto.subtle.verify('HMAC', key, bytes, enc.encode(`${who}.${ts}.${raw}`))) fail('Bad signature', 401);
   const g = await gwConfig();
   if (!g.receiverId || who !== g.receiverId) fail('Unknown receiver', 403);
+  const phone = /^[\w-]{1,40}$/.test(who) && await read('systemSettings/receiverPhones/' + who);
+  if (phone && await read(`clients/${phone}/license/suspended`)) fail('This phone is blocked', 403);
   await limit('rateReceiver', who, 600);
   let b; try { b = JSON.parse(raw); } catch { fail('Bad JSON'); }
   await patch({ at: Date.now(), receiverId: who }, 'systemSettings/gatewayStatus');
@@ -553,7 +555,10 @@ const admin = {
     } else if (d.action === 'archive') {
       await write(base + '/profile/archived', d.archived === true);
     } else if (d.action === 'settime') {
-      await patch(period(d), base + '/license');
+      // a time chosen by hand also counts for the owner's phone
+      await patch({ ...period(d), ...(c.profile?.receiverApp ? { manual: true } : {}) }, base + '/license');
+    } else if (d.action === 'auto') {
+      await write(base + '/license/manual', null);
     } else if (d.action === 'extend') {
       const days = Number(d.days);
       if (!(days >= 1 && days <= 90)) fail('Days must be 1-90');
@@ -565,7 +570,8 @@ const admin = {
     return { ok: true };
   },
   async deleteClient(d, uid) {
-    await getClient(d.clientId);
+    // a deleted phone would register again with a new free trial
+    if ((await getClient(d.clientId)).profile?.receiverApp) fail('This is a receiver app phone. Block it instead.');
     const id = d.clientId, pays = (await read('paymentRequests')) || {};
     const changes = { [`clients/${id}`]: null, [`devProfile/keys/${id}`]: null, [`devProfile/installs/${id}`]: null };
     // unfinished requests go too; approved ones stay in the money history
@@ -732,7 +738,8 @@ const admin = {
       clients: Object.entries(clients || {}).map(([id, c]) => ({
         id,
         ...(c?.profile || {}),
-        status: statusOf(c?.license),
+        status: c?.profile?.owner && c.license && !c.license.manual && !c.license.suspended ? 'PAID_LIFETIME' : statusOf(c?.license),
+        manual: !!c?.license?.manual,
         deviceLock: !!c?.license?.deviceLock,
         deviceBound: !!c?.device,
         trialEndsAt: c?.license?.trialEndsAt,
@@ -855,7 +862,7 @@ async function telegramCommand(msg, t, token) {
 }
 
 // ===== Licence of the receiver app itself (only the owner's Worker has LICENSE_KEY) =====
-const TRIAL_DAYS = 7;
+const TRIAL_DAYS = 5;
 const hexOf = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
 // the app checks this signature, so a copied or fake server cannot unlock it
@@ -882,23 +889,34 @@ async function appLicense(b, ip) {
   if (!ENV.LICENSE_KEY) fail('LICENSE_KEY is not set on the Worker', 500);
   const device = String(b.device || ''), cert = String(b.cert || '');
   if (!/^[a-f0-9]{64}$/.test(device) || !/^[a-f0-9]{64}$/.test(cert)) fail('Bad request');
-  let clientId = '', view;
-  if (await isOwnerPhone(b, device)) {
+  const owner = await isOwnerPhone(b, device);
+  const who = /^[\w-]{1,40}$/.test(String(b.receiverId || '')) ? String(b.receiverId) : '';
+  // one licence per phone (the owner's too, so every phone can be seen and blocked in the panel);
+  // installing again finds the same one, so the trial cannot restart
+  const clientId = hexOf(await crypto.subtle.digest('SHA-256', enc.encode(`rcv:${ENV.ENC_KEY}:${device}`))).slice(0, 24);
+  let c = await read('clients/' + clientId);
+  if (!c?.license) {
+    if (!owner) await limit('rateRegister', ip, 10);
+    const now = Date.now();
+    await tx('clients/' + clientId, v => v ? undefined : {
+      profile: { name: 'Receiver ' + clientId.slice(0, 6), contact: '', appName: 'MODS PRO Payment Receiver', appDetected: true, createdAt: now },
+      license: { deviceLock: true, trialStartedAt: now, trialEndsAt: now + TRIAL_DAYS * 864e5, suspended: false }
+    });
+    c = await read('clients/' + clientId);
+  }
+  // what the panel shows about this phone
+  const p = c.profile || {}, now = Date.now();
+  const info = { receiverApp: true, owner, receiverId: who || p.receiverId || '', model: clean(b.model, 60) || p.model || '' };
+  if (Object.entries(info).some(([k, v]) => p[k] !== v) || !(now - p.lastSeen < 6e5)) await patch({ ...info, lastSeen: now }, `clients/${clientId}/profile`);
+  // so that a blocked phone also loses the payment gateway, whatever its secret
+  if (who) await write('systemSettings/receiverPhones/' + who, clientId);
+  const certs = await read('systemSettings/appCerts');
+  let view;
+  if (owner && !c.license.suspended && !c.license.manual) {
     await write('systemSettings/appCerts/' + cert, true);  // remember which APK signature is genuine
     view = { allowed: true, status: 'PAID_LIFETIME', owner: true };
   } else {
-    // one licence per phone: installing again finds the same one, so the trial cannot restart
-    clientId = hexOf(await crypto.subtle.digest('SHA-256', enc.encode(`rcv:${ENV.ENC_KEY}:${device}`))).slice(0, 24);
-    if (!await read(`clients/${clientId}/license`)) {
-      await limit('rateRegister', ip, 10);
-      const now = Date.now();
-      await tx('clients/' + clientId, v => v ? undefined : {
-        profile: { name: 'Receiver ' + clientId.slice(0, 6), contact: '', appName: 'MODS PRO Payment Receiver', appDetected: true, createdAt: now },
-        license: { deviceLock: true, trialStartedAt: now, trialEndsAt: now + TRIAL_DAYS * 864e5, suspended: false }
-      });
-    }
-    const certs = await read('systemSettings/appCerts');
-    view = certs && !certs[cert] ? { allowed: false, status: 'MODIFIED', contact: await read('systemSettings/contact') }
+    view = !owner && certs && !certs[cert] ? { allowed: false, status: 'MODIFIED', contact: await read('systemSettings/contact') }
       : await checkLicense(clientId, device);
   }
   const lifetime = view.status === 'PAID_LIFETIME';
@@ -1005,7 +1023,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
 
     try {
-      if (path === 'version') return reply({ version: 'v11-trial' });
+      if (path === 'version') return reply({ version: 'v12-phones' });
       if (path === 'telegram') {
         if (request.method !== 'POST' || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== await hookSecret()) {
           return reply({ error: 'Not found' }, 404);
