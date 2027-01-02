@@ -500,6 +500,16 @@ async function receiverEvent(request) {
 }
 
 const admin = {
+  async createShop(d, uid) {
+    const r = await admin.createClient({ ...d, appName: 'Admin Panel' }, uid);
+    await write(`clients/${r.clientId}/profile/shop`, true);
+    return r;
+  },
+  async saveShopVideos(d, uid) {
+    await write('systemSettings/shopVideos', { firebase: https(d.firebase), worker: https(d.worker), setup: https(d.setup) });
+    await log('SHOP_VIDEOS_SAVED', uid);
+    return { ok: true };
+  },
   async saveGateway(d, uid) {
     await write('systemSettings/gateway', {
       enabled: d.enabled === true, providers: list(d.providers).join(','), receiverId: clean(d.receiverId, 40),
@@ -1043,6 +1053,7 @@ export default {
         return reply({ ok: true });
       }
       if (path === 'receiver/event' && request.method === 'POST') return reply(await receiverEvent(request));
+      if (path === 'shop/info') return reply({ videos: (await read('systemSettings/shopVideos')) || {} });
       if (path === 'checkLicense') {
         const q = k => url.searchParams.get(k) || '';
         return reply(await checkLicense(q('clientId'), q('device'), q('app'), q('pkg')));
