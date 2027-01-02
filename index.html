@@ -2006,4 +2006,108 @@ class _TileState extends State<DeveloperProfileTile> {
 // visual only: play the entrance when the page changes, not on every refresh
 (() => { let last; const draw = render; render = function () { draw(); $('#view').classList.toggle('enter', tab !== last); last = tab; setTimeout(() => $('#view').classList.remove('enter'), 450); }; })();
 </script>
+<!--B-->
+<script>
+tabs.shops = 'Shops';
+pages.shops = ['🏪', 'Shops', 'Admin panel buyers'];
+views.shops = () => `<div class="card"><input id="shopName" placeholder="ক্রেতার নাম"><input id="shopDays" type="number" min="1" value="30" placeholder="কত দিন">
+  <button data-shop="add">+ নতুন ক্রেতা</button></div>
+  <div class="card"><b>সেটআপ ভিডিও লিঙ্ক (https)</b><input id="v_firebase" placeholder="Firebase"><input id="v_worker" placeholder="Worker"><input id="v_setup" placeholder="অ্যাপ সেটআপ">
+  <button data-shop="videos">সেভ (তিনটাই লিখুন)</button></div>` +
+  D.clients.filter(c => c.shop).map(c => `<div class="card"><span class="badge ${c.status}">${c.status}</span> <b>${esc(c.name)}</b><br><small>${c.id}</small><br>${phoneLeft(c)}
+  <form class="time" data-id="${c.id}"><input name="amount" type="number" min="1" value="30"><select name="unit">${unitOptions}</select><button>Set time from now</button></form>
+  
+  <button class="red" data-act="sus" data-id="${c.id}" data-on="${c.status === 'SUSPENDED' ? '' : '1'}">${c.status === 'SUSPENDED' ? 'চালু করুন' : 'বন্ধ করুন'}</button></div>`).join('');
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-shop]');
+  if (!b) return;
+  const val = i => document.getElementById(i).value.trim();
+  if (b.dataset.shop === 'add') await run('createShop', { name: val('shopName'), amount: val('shopDays'), unit: 'day' });
+  if (b.dataset.shop === 'videos' && await run('saveShopVideos', { firebase: val('v_firebase'), worker: val('v_worker'), setup: val('v_setup') })) alert('সেভ হয়েছে');
+});
+const parses = code => { try { new Function(code); return true; } catch { return false; } };
+// remove one whole statement or object member, found by its first line
+function cut(src, start, member) {
+  const L = src.split('\n');
+  for (let i = 0; i < L.length; i++) {
+    if (!start.test(L[i])) continue;
+    for (let j = i; j < L.length; j++) {
+      const chunk = L.slice(i, j + 1).join('\n');
+      if (parses(member ? `({${chunk}\n})` : chunk) && !/^\s*[.?:+\-&|`]/.test(L[j + 1] || '')) { L.splice(i, j - i + 1); i--; break; }
+    }
+  }
+  return L.join('\n');
+}
+const FEATURES = {
+  tg: ['Telegram', ['saveTelegram', 'testTelegram']], logs: ['Activity log', []], design: ['Page Design', []],
+  paysetup: ['Pay Setup', []], promo: ['Promo Codes', ['savePromo', 'deletePromo']], announce: ['Announcement', ['saveAnnouncement']],
+  winback: ['Win-back', ['saveWinback']], gw: ['Gateway', []], admin: ['Admins', ['setAdmin']]
+};
+function buildPanel(s, off, o) {
+  s = s.replace(/<!--B-->[\s\S]*?<!--\/B-->\n?/g, '');
+  s = s.replace(/<script\b[^>]*>[\s\S]*?<\/script>\n?/g, m => /^<script[^>]*id="(dartsrc|dpsrc)"|views\.dev =/.test(m) ? '' : m);
+  s = s.replace(/<button data-act="flutter"[^\n]*?<\/button>/g, '');
+  for (const k of ['rcv', ...off]) {
+    s = cut(s, new RegExp(`^\\s*views\\.${k} =`));
+    s = cut(s, new RegExp(`^  ${k}: \\(\\) =>`), true);
+    s = s.replace(new RegExp(`^\\s*(tabs|pages)\\.${k} =.*\\n`, 'gm'), '').replace(new RegExp(`^\\s*${k}: \\['.*\\n`, 'gm'), '')
+      .replace(new RegExp(`\\b${k}: '[^']*',? ?`, 'g'), '');
+  }
+  s = s.replace(/(API_URL\s*=\s*)"[^"]*"/, (m, a) => a + JSON.stringify(o.url))
+    .replace(/apiKey: "[^"]*"[\s\S]*?(?=\n?\s*\};)/, () => o.firebase);
+  s = s.replace(/^document\.addEventListener\('submit'[^\n]*\n  if \(e\.target\.id !== 'upd'\)[\s\S]*?\n\}\);\n/m, '').replace(/^document\.addEventListener\(.*saveAppUpdate.*\n/m, '');
+  const gone = JSON.stringify(['rcv', ...off]);
+  return s.replace('</body></html>', () => `<script>for (const k of ${gone}) delete tabs[k]; if (typeof D !== 'undefined' && D) render();<\/script>\n${o.timer}</body></html>`);
+}
+function buildWorker(s, off) {
+  for (const n of ['createShop', 'saveShopVideos', 'saveAppUpdate', ...off.flatMap(k => FEATURES[k][1])]) s = cut(s, new RegExp(`^  async ${n}\\(`), true);
+  s = s.replace(/^.*path === 'shop\/info'.*\n/m, '').replace(/^ *if \(path === 'app\/license'\) \{[\s\S]*?\n      \}\n/m, '');
+  s = cut(s, /^async function appLicense\(/);
+  return s.replace(/^.*await write\('devProfile.*\n/gm, '').replace(/, \[`devProfile\/keys\/\$\{id\}`\]: null/g, '')
+    .replace(/,\s*\['devProfile\/keys\/' \+ id \+ '\/appName'\]: realName/g, '');
+}
+function buildClient(s, off, o) {
+  s = s.split('// ===== Developer Profile =====')[0].replace(/'https:\/\/[^']*workers\.dev'/g, () => `'${o.url}'`);
+  return o.noArt ? s.replace(/'data:image\/webp;base64,[^']*'/g, "''") : s;
+}
+
+tabs.build = 'Builder';
+pages.build = ['📦', 'Builder', 'Files for a buyer'];
+views.build = () => `<div class="card"><select id="bShop">${D.clients.filter(c => c.shop).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+  <input id="bUrl" placeholder="বায়ারের Worker URL (না জানলে খালি)">
+  ${Object.entries(FEATURES).map(([k, f]) => `<label style="display:block"><input type="checkbox" data-f="${k}" checked> ${f[0]}</label>`).join('')}
+  <label style="display:block"><input type="checkbox" id="bArt"> আমার ছবি/ব্র্যান্ডিং রাখো</label>
+  <p>worker.js বেছে দিন:</p><input type="file" id="bWorker" accept=".js"><button data-build>তৈরি করো</button><div id="bOut"></div></div>`;
+const timerTag = (code, id) => `<script data-app="${id}" data-api="${API_URL}">${code.replace(/<\/script/gi, () => '<\\/script')}<\/script>
+<b id="tm" style="position:fixed;top:6px;right:8px;z-index:9999"></b><div id="vd" style="padding:12px"></div>
+<script>(() => { const api = ${JSON.stringify(API_URL)}; let end = 0;
+const show = () => { if (!end) return; const m = Math.max(0, Math.floor((end - Date.now()) / 6e4)); tm.textContent = Math.floor(m / 1440) + ' দিন ' + Math.floor(m / 60) % 24 + ' ঘণ্টা ' + m % 60 + ' মিনিট'; };
+const check = () => fetch(api + '/checkLicense?clientId=${id}&device=' + (localStorage.getItem('lic_dev') || '')).then(r => r.json()).then(d => { end = d.left ? Date.now() + d.left : 0; tm.textContent = d.status === 'PAID_LIFETIME' ? 'Lifetime' : ''; show(); });
+check(); setInterval(check, 3e5); setInterval(show, 3e4);
+fetch(api + '/shop/info').then(r => r.json()).then(({ videos }) => Object.entries(videos).forEach(([k, u]) => { if (!u) return; const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.textContent = '▶ ' + k + ' ভিডিও '; vd.append(a); })); })();<\/script>
+`;
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-build]')) return;
+  const $id = i => document.getElementById(i), file = $id('bWorker').files[0], id = $id('bShop').value;
+  if (!id || !file) return alert('ক্রেতা আর worker.js বেছে দিন');
+  const off = [...document.querySelectorAll('[data-f]')].filter(x => !x.checked).map(x => x.dataset.f);
+  if (off.includes('promo') && !off.includes('winback')) off.push('winback');
+  const get = async n => (await fetch(n, { cache: 'no-store' })).text();
+  const url = $id('bUrl').value.trim().replace(/\/+$/, '') || 'https://YOUR-WORKER.workers.dev';
+  const client = await get('license-client.js');
+  const o = { url, noArt: !$id('bArt').checked, timer: timerTag(buildClient(client, off, { url: API_URL }), id),
+    firebase: 'apiKey: "YOUR_API_KEY", authDomain: "YOUR.firebaseapp.com", databaseURL: "YOUR_DB_URL", projectId: "YOUR_ID"' };
+  const files = { 'index.html': buildPanel(await get(location.pathname), off, o), 'worker.js': buildWorker(await file.text(), off), 'license-client.js': buildClient(client, off, o) };
+  const scripts = [...files['index.html'].matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  if (![...scripts, files['worker.js'].replace(/^export default/m, 'const x ='), files['license-client.js']].every(parses)) return alert('কোড কাটতে সমস্যা হয়েছে, ফাইল দেওয়া হলো না');
+  $id('bOut').textContent = '';
+  for (const [name, text] of Object.entries(files)) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text])); a.download = name; a.textContent = '⬇ ' + name; a.style.display = 'block';
+    $id('bOut').append(a);
+  }
+});
+if (typeof D !== 'undefined' && D) render();
+</script>
+<!--/B-->
 </body></html>
