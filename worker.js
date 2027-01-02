@@ -806,7 +806,7 @@ async function checkLicense(id, device, app, pkg) {
     out.design = c.design || g.design || null;
     const p = c.paymentConfig || g.paymentConfig;
     if (status === 'TRIAL_EXPIRED') {
-      out.paymentConfig = p ? { amount: p.amount, methods: (p.methods || []).filter(m => m.enabled).slice(0, 1) } : null;
+      out.paymentConfig = p ? { amount: p.amount, methods: (p.methods || []).filter(m => m.enabled) } : null;
       await maybeWinback(id, c, g).catch(() => {});
     }
   }
