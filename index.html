@@ -143,6 +143,7 @@ const gwLine = p => { const v = p.verification; return v ? `Auto check: <b>${esc
 const count = (list, s) => list.filter(x => x.status === s).length;
 const unitOptions = [['second', 'Seconds'], ['minute', 'Minutes'], ['hour', 'Hours'], ['day', 'Days'], ['week', 'Weeks'], ['month', 'Months (30 days)'], ['year', 'Years'], ['lifetime', 'Lifetime']]
   .map(([v, n]) => `<option value="${v}" ${v === 'day' ? 'selected' : ''}>${n}</option>`).join('');
+let showArchived = false;
 const views = {
   dash: () => '<div class="grid" style="margin-top:10px">' + [
     ['Total clients', D.clients.length], ['Active trials', count(D.clients, 'TRIAL_ACTIVE')],
@@ -157,18 +158,22 @@ const views = {
     <input name="amount" type="number" min="1" step="any" value="7" placeholder="How many (not needed for Lifetime)">
     <select name="unit" style="width:100%;padding:10px">${unitOptions}</select>
     <button>+ Add client</button></form>
-    <input id="search" placeholder="Search, then press Enter" value="${esc(q)}">` +
-    D.clients.filter(c => !c.receiverApp && (q || !c.archived) && (c.name + c.appName + (c.givenAppName || '') + (c.appPackage || '') + c.id).toLowerCase().includes(q.toLowerCase()))
+    <input id="search" placeholder="Search, then press Enter" value="${esc(q)}">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0">${[['', '📱 Clients'], ['1', '🗄️ Archived']].map(([v, n]) =>
+      `<button type="button" class="${!!v === showArchived ? '' : 'alt'}" data-x="tabarch" data-v="${v}">${n} (${D.clients.filter(c => !c.receiverApp && !!c.archived === !!v).length})</button>`).join('')}</div>
+    ${showArchived ? '<div class="card">Archived apps are only hidden, not deleted. Tap <b>Bring back</b> to restore one.</div>' : ''}` +
+    D.clients.filter(c => !c.receiverApp && (q || !!c.archived === showArchived) && (c.name + c.appName + (c.givenAppName || '') + (c.appPackage || '') + c.id).toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
     .map(c => `<details class="card cl" data-cl="${c.id}" ${opened.has(c.id) ? 'open' : ''}>
       <summary><b>${esc(c.appName)}</b> · ${esc(c.name)} <span class="badge ${c.status}">${c.status.replace('PAID_', '').replace('TRIAL_', '')}</span></summary>
       <small>${c.status === 'PAID_LIFETIME' ? 'Lifetime' : 'Trial ends: ' + date(c.trialEndsAt)}<br>${c.id}</small>
+      ${c.archived ? `<button type="button" data-x="archive" data-id="${c.id}" style="width:100%;margin:10px 0">↩️ Bring back</button>` : ''}
       <div class="acts">
         <button data-act="copy" data-id="${c.id}">Copy web code</button>
         <button data-act="flutter" data-id="${c.id}">Flutter file</button>
         <button class="${c.status === 'SUSPENDED' ? '' : 'red'}" data-act="sus" data-id="${c.id}" data-on="${c.status === 'SUSPENDED' ? '' : '1'}">${c.status === 'SUSPENDED' ? 'Restore' : 'Suspend'}</button>
         <button class="alt" data-x="history" data-id="${c.id}">History</button>
-        <button class="alt" data-x="archive" data-id="${c.id}">${c.archived ? 'Unarchive' : 'Archive'}</button>
+        ${c.archived ? '' : `<button class="alt" data-x="archive" data-id="${c.id}">Archive</button>`}
       </div>
       ${c.appDetected ? `<p>অ্যাপ থেকে পাওয়া: <b>${esc(c.appName)}</b><br>${esc(c.appPackage || '')}<br>আপনি লিখেছিলেন: ${esc(c.givenAppName || '-')}</p>` : ''}
       <form class="edit" data-id="${c.id}"><input name="name" value="${esc(c.name)}" placeholder="Client name" required>
@@ -366,7 +371,8 @@ document.addEventListener('click', e => {
     if (appName && contact !== null) upd({ action: 'edit', name, appName, contact });
   }
   if (x === 'extend') { const days = prompt('Extend by how many days?'); if (days) upd({ action: 'extend', days }); }
-  if (x === 'archive') upd({ action: 'archive', archived: !c.archived });
+  if (x === 'tabarch') { showArchived = !!b.dataset.v; q = ''; render(); }
+  if (x === 'archive' && (c.archived || confirm(`Archive "${c.appName}"? You can bring it back from the Archived tab.`))) upd({ action: 'archive', archived: !c.archived });
   if (x === 'history') alert([...D.payments.filter(p => p.clientId === id).map(p => `${date(p.submittedAt)}: ${p.status} BDT ${p.amount}`),
     ...D.logs.filter(l => l.clientId === id).map(l => `${date(l.at)}: ${l.event}`)].join('\n') || 'Nothing yet');
   if (x === 'addrow') $('#rows').insertAdjacentHTML('beforeend', row({ enabled: false }));
