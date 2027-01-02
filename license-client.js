@@ -193,6 +193,15 @@
   .wrap.paying .brand>img.hero{max-width:220px;max-height:15vh}
   .glow img.vault{width:92px;height:92px;flex:none;object-fit:contain;mix-blend-mode:lighten;animation:turn 3s linear infinite}
   .sign img{height:26px;width:auto;mix-blend-mode:lighten}
+  .picks{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 0}
+  .pickb{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;padding:9px 6px;border:2px solid #ffffff2e;border-radius:13px;background:#14042e;color:#fff;font:800 14px system-ui;transition:transform .12s}
+  .pickb.on{border-color:var(--c);background:linear-gradient(135deg,color-mix(in srgb,var(--c) 55%,#14042e),#14042e);box-shadow:0 0 14px var(--c)}
+  .pickb:active{transform:scale(.95)}
+  .pickb>img,.pickb>.badge{width:32px;height:32px;flex:none;border-radius:8px;object-fit:contain;background:#fff}
+  .pickb>.badge{display:flex;align-items:center;justify-content:center;color:var(--c);font:900 18px system-ui}
+  .pickb .tick{display:none}.pickb.on .tick{display:flex;width:22px;height:22px;top:-9px;right:-6px;background:var(--c)}.pickb .tick svg{width:14px;height:14px}
+  .sendto{margin:10px 0 7px;font-size:12.5px;font-weight:700;text-align:center;color:#ffd86b}
+  .typing .picks,.typing .sendto{display:none}
   .typing .warn,.typing~.fx{display:none}.typing .glow{display:none}
   @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important}.fx{display:none}}`;
 
@@ -244,7 +253,7 @@
       submit: 'পেমেন্ট জমা দিন', retry: 'আবার চেক করুন', rejected: 'আগের পেমেন্ট বাতিল হয়েছে: '
     }
   };
-  let plan = { n: 1, unit: 'month', life: false };
+  let plan = { n: 1, unit: 'month', life: false }, picked = '';
   let lang = 'en', chosen = '', deal = null;  // deal: the applied promo
   try { lang = localStorage.getItem('lic_lang') === 'bn' ? 'bn' : 'en'; } catch {}
   // text typed in the panel is shown only in the language it was written in
@@ -377,13 +386,27 @@
     foot.prepend(el('i', '', null)); foot.append(el('i', '', null));
   }
   function payForm(cfg, pr, t, wrap, add, markup, L) {
-    const m = cfg.methods[0];  // only the method selected in the master panel
-    const color = [[/bkash|বিকাশ/i, '#e2136e'], [/nagad|নগদ/i, '#f6821f'], [/rocket|রকেট/i, '#9b36a8'], [/upay|উপায়/i, '#1565d8']]
-      .find(([re]) => re.test(m.name))?.[1] || '#8b5cf6';
+    const ready = cfg.methods.filter(x => x.number || x.qrUrl), list = ready.length ? ready : cfg.methods;
     const pick = add('div', 'panel', '', wrap);
     markup('head', ICON.wallet + '<span></span>', pick).lastChild.textContent = L.pick;
-    const card = add('div', 'method', '', pick); card.style.setProperty('--c', color);
-    markup('tick', ICON.check, card);
+    const tabs = list.length > 1 ? add('div', 'picks', '', pick) : null;
+    const hint = tabs && add('p', 'sendto', '', pick);
+    const slot = add('div', '', '', pick);
+    let method;
+    const tone = m => [[/bkash|বিকাশ/i, '#e2136e'], [/nagad|নগদ/i, '#f6821f'], [/rocket|রকেট/i, '#9b36a8'], [/upay|উপায়/i, '#1565d8']]
+      .find(([re]) => re.test(m.name))?.[1] || '#8b5cf6';
+    const logo = (m, box) => {
+      const badge = () => box.prepend(el('span', m.name.charAt(0)));
+      if (!m.logoUrl) return badge();
+      const i = el('img', ''); i.alt = ''; i.onerror = () => { i.remove(); badge(); box.firstChild.className = 'badge'; }; i.src = m.logoUrl; box.prepend(i);
+    };
+    const select = m => {
+      picked = m.name; slot.textContent = '';
+      if (method) method.value = m.name;
+      tabs?.querySelectorAll('button').forEach(b => { const on = b.dataset.name === m.name; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      if (hint) hint.textContent = m.number ? (lang === 'en' ? `▼ Send money to this ${m.name} number ▼` : `▼ এই ${m.name} নম্বরে টাকা পাঠান ▼`) : '';
+      const card = add('div', 'method', '', slot); card.style.setProperty('--c', tone(m));
+      if (!tabs) markup('tick', ICON.check, card);
     const who = add('div', 'who', '', card);
     const badge = () => { const s = add('span', 'badge', m.name.charAt(0)); who.prepend(s); };
     const name = add('div', '', '', who); add('b', '', m.name, name); add('span', m.number ? 'num' : '', m.number || L.wallet, name);
@@ -395,8 +418,17 @@
     }
     if (own(m.instructions, '')) add('p', '', m.instructions, card);
     if (m.qrUrl) { const i = add('img', '', '', card); i.alt = 'QR'; i.src = m.qrUrl; }
+    };
+    for (const m of tabs ? list : []) {
+      const b = add('button', 'pickb', '', tabs); b.type = 'button'; b.dataset.name = m.name; b.style.setProperty('--c', tone(m));
+      add('b', '', m.name, b); logo(m, b); markup('tick', ICON.check, b);
+      if (b.firstChild.tagName === 'SPAN') b.firstChild.className = 'badge';
+      b.onclick = () => select(m);
+    }
+    const first = list.find(m => m.name === picked) || list[0];
+    select(first);
     const form = add('form', 'panel', '', wrap);
-    const method = add('input', '', '', form); method.type = 'hidden'; method.name = 'method'; method.value = m.name;
+    method = add('input', '', '', form); method.type = 'hidden'; method.name = 'method'; method.value = picked;
     [['trxId', 'text'], ['amount', 'decimal'], ['sender', 'tel']].forEach(([n, mode]) => {
       const field = markup('field', ICON[n], form);
       const i = add('input', '', '', field); i.name = n; i.placeholder = L[n]; i.setAttribute('aria-label', L[n]); i.inputMode = mode; i.required = true;
