@@ -302,11 +302,6 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-promo]');
   if (b) run('deletePromo', { code: b.dataset.promo }, 'Delete ' + b.dataset.promo + '?');
 });
-// only one payment method can be active
-document.addEventListener('change', e => {
-  if (e.target.dataset.k !== 'enabled' || !e.target.checked) return;
-  document.querySelectorAll('[data-k="enabled"]').forEach(x => x.checked = x === e.target);
-});
 const row = (m = {}) => `<div class="card m">${[['name', 'Method name'], ['number', 'Number'], ['logoUrl', 'Logo image https link'], ['qrUrl', 'QR image https link'], ['instructions', 'Instructions']]
   .map(([k, p]) => `<input data-k="${k}" placeholder="${p}" value="${esc(m[k])}">`).join('')}
   <label>Upload logo from phone<input type="file" accept="image/*" data-logo></label>
@@ -321,7 +316,7 @@ const targetPicker = () => `<div class="card">Editing for:<select id="target" st
 views.paysetup = () => {
   const p = src(target).paymentConfig || {};
   return targetPicker() + `<div class="card"><h3>Payments</h3><input id="amount" type="number" placeholder="Amount (BDT)" value="${esc(p.amount)}">
-  <div id="rows">${(p.methods || [{ name: 'bKash' }, { name: 'Nagad' }, { name: 'Rocket' }, { name: 'Upay' }]).map((m, i, a) => row({ ...m, enabled: i === a.findIndex(x => x.enabled !== false) })).join('')}</div>
+  <div id="rows">${(p.methods || [{ name: 'bKash' }, { name: 'Nagad' }, { name: 'Rocket' }, { name: 'Upay' }]).map((m, i, a) => row(p.methods ? m : { ...m, enabled: i < 2 })).join('')}</div>
   <button class="alt" data-x="addrow">+ Add method</button><button data-x="savepay">Save payment</button>
   <button class="red" data-x="resetpay">Reset</button></div>`;
 };
